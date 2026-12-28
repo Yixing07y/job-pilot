@@ -1,0 +1,174 @@
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue';
+import { backgroundApi } from '@/ui/background-client';
+import { ensureAiPermission } from '@/ui/permissions';
+import {
+  emptySettingsForm,
+  formToSavePayload,
+  settingsToForm,
+  type SettingsForm,
+} from '@/ui/settings-form';
+
+const form = reactive<SettingsForm>(emptySettingsForm());
+const loading = ref(false);
+const busy = ref(false);
+const testing = ref(false);
+const clearing = ref(false);
+const error = ref('');
+const message = ref('');
+const diagnostics = ref('');
+let hasApiKey = false;
+
+function errorMessage(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason);
+}
+
+async function load(): Promise<void> {
+  loading.value = true;
+  try {
+    const view = await backgroundApi.getSettings();
+    Object.assign(form, settingsToForm(view));
+    hasApiKey = view.ai.hasApiKey;
+  } catch (reason) {
+    error.value = errorMessage(reason);
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function guardPermission(): Promise<void> {
+  if (!form.baseUrl.trim()) return;
+  const granted = await ensureAiPermission(form.baseUrl.trim());
+  if (!granted) throw new Error('未授予 AI 接口域名访问权限');
+}
+
+async function save(): Promise<void> {
+  error.value = '';
+  message.value = '';
+  busy.value = true;
+  try {
+    await guardPermission();
+    await backgroundApi.saveSettings(formToSavePayload(form));
+    form.apiKey = '';
+    message.value = '设置已保存';
+    await load();
+  } catch (reason) {
+    error.value = errorMessage(reason);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function testAi(): Promise<void> {
+  error.value = '';
+  message.value = '';
+  testing.value = true;
+  try {
+    await guardPermission();
+    await backgroundApi.testAi({
+      baseUrl: form.baseUrl.trim(),
+      model: form.model.trim(),
+      apiKey: form.apiKey.trim() || undefined,
+    });
+    message.value = 'AI 连接测试成功';
+  } catch (reason) {
+    error.value = errorMessage(reason);
+  } finally {
+    testing.value = false;
+  }
+}
+
+async function runSelfCheck(): Promise<void> {
+  error.value = '';
+  diagnostics.value = '';
+  try {
+    const result = await backgroundApi.selfCheck();
+    diagnostics.value = result.ok
+      ? `自检通过：${result.url}`
+      : `自检失败：\n${result.issues.join('\n')}`;
+  } catch (reason) {
+    error.value = errorMessage(reason);
+  }
+}
+
+async function clearData(): Promise<void> {
+  if (!window.confirm('确定清空所有本地数据（简历、档案、条件、队列、记录、AI Key）吗？')) return;
+  error.value = '';
+  message.value = '';
+  clearing.value = true;
+  try {
+    await backgroundApi.clearData();
+    message.value = '本地数据已清空';
+    await load();
+  } catch (reason) {
+    error.value = errorMessage(reason);
+  } finally {
+    clearing.value = false;
+  }
+}
+
+onMounted(() => {
+  void load();
+});
+</script>
+
+<template>
+  <div>
+    <p v-if="error" class="error">{{ error }}</p>
+    <p v-if="message" class="success">{{ message }}</p>
+    <p v-if="loading" class="muted">正在加载设置…</p>
+
+    <section class="card">
+      <h2>AI 配置（OpenAI 兼容）</h2>
+      <div class="grid">
+        <label class="field">Base URL<input v-model="form.baseUrl" placeholder="https://api.deepseek.com/v1" /></label>
+        <label class="field">Model<input v-model="form.model" placeholder="deepseek-chat" /></label>
+        <label class="field">
+          API Key
+          <input v-model="form.apiKey" type="password" :placeholder="hasApiKey ? '已保存，留空则不修改' : '请输入 API Key'" />
+        </label>
+        <label class="field">请求超时（毫秒）<input v-model="form.timeoutMs" /></label>
+      </div>
+      <div class="actions">
+        <button class="btn" :disabled="testing || busy" @click="testAi">
+          {{ testing ? '测试中…' : '测试连接' }}
+        </button>
+        <button class="btn btn-primary" :disabled="busy" @click="save">保存设置</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>安全与限额</h2>
+      <div class="grid-3">
+        <label class="field">每日投递上限<input v-model="form.dailyCap" /></label>
+        <label class="field">单轮投递上限<input v-model="form.perRunCap" /></label>
+        <label class="field">单轮候选上限<input v-model="form.candidateCapPerRun" /></label>
+        <label class="field">最小间隔（秒）<input v-model="form.minIntervalSec" /></label>
+        <label class="field">最大间隔（秒）<input v-model="form.maxIntervalSec" /></label>
+        <label class="field">批次大小<input v-model="form.batchSize" /></label>
+        <label class="field">批次最小休息（秒）<input v-model="form.batchRestMinSec" /></label>
+        <label class="field">批次最大休息（秒）<input v-model="form.batchRestMaxSec" /></label>
+        <label class="field">AI 并发数（1-8）<input v-model="form.aiConcurrency" /></label>
+      </div>
+      <h3>去重规则</h3>
+      <div class="grid">
+        <label class="field">
+          同公司同岗位窗口（天，0 表示永久）
+          <input v-model="form.companyTitleWindowDays" />
+        </label>
+      </div>
+      <p class="muted">同岗位已投递/结果未知永久跳过；同 HR 已触达永久跳过自动投递；这些规则固定启用。</p>
+    </section>
+
+    <section class="card">
+      <h2>诊断与数据管理</h2>
+      <div class="actions">
+        <button class="btn" @click="runSelfCheck">BOSS 页面自检</button>
+        <button class="btn btn-danger" :disabled="clearing" @click="clearData">
+          {{ clearing ? '清空中…' : '清空全部本地数据' }}
+        </button>
+      </div>
+      <pre v-if="diagnostics" class="pre">{{ diagnostics }}</pre>
+    </section>
+  </div>
+</template>

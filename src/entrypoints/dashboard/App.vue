@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import HistoryTab from './components/HistoryTab.vue';
 import ProfileCriteriaTab from './components/ProfileCriteriaTab.vue';
+import QueueTab from './components/QueueTab.vue';
+import SettingsTab from './components/SettingsTab.vue';
 
 type TabKey = 'profile' | 'queue' | 'history' | 'settings';
 
@@ -29,8 +32,8 @@ const tabs: Array<{ key: TabKey; label: string }> = [
       </button>
     </nav>
     <ProfileCriteriaTab v-if="tab === 'profile'" />
-    <section v-else class="card">
-      <p class="muted">该页面将在后续任务接入。</p>
-    </section>
+    <QueueTab v-else-if="tab === 'queue'" />
+    <HistoryTab v-else-if="tab === 'history'" />
+    <SettingsTab v-else />
   </main>
 </template>
