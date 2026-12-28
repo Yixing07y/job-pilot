@@ -1,0 +1,251 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { DEFAULT_PROFILE_ID } from '@/core/constants';
+import { EMPTY_ABILITY_PROFILE, EMPTY_CRITERIA, createEmptyCounters } from '@/core/defaults';
+import { deleteAppDb, openAppDb } from '@/storage/db';
+import { Repositories } from '@/storage/repositories';
+import type { EvaluationRecord, JobDetail, JobRecord, RunRecord } from '@/core/types';
+
+const dbNames: string[] = [];
+const openDbs: Array<{ close(): void }> = [];
+const now = 1_800_000_000_000;
+
+async function setup() {
+  const name = `test-${crypto.randomUUID()}`;
+  dbNames.push(name);
+  let clock = now;
+  const db = await openAppDb(name);
+  openDbs.push(db);
+  const repos = new Repositories(db, () => {
+    clock += 1000;
+    return clock;
+  });
+  await repos.ensureDefaultProfile();
+  return { db, repos };
+}
+
+afterEach(async () => {
+  for (const db of openDbs.splice(0)) db.close();
+  for (const name of dbNames.splice(0)) {
+    await deleteAppDb(name);
+  }
+});
+
+function detail(jobId = 'job-1'): JobDetail {
+  return {
+    jobId,
+    title: 'Java开发工程师',
+    company: '甲公司',
+    hrId: 'hr-1',
+    hrName: '张三',
+    salaryText: '15-25K',
+    city: '杭州',
+    experienceText: '1-3年',
+    educationText: '本科',
+    hrActiveDays: 0,
+    tags: ['1-3年', '本科'],
+    jobType: '全职',
+    url: `https://www.zhipin.com/job_detail/${jobId}.html`,
+    source: 'search',
+    jd: '负责 Java 后端开发。1-3年经验，本科及以上。',
+    jdHash: 'hash-' + jobId,
+    fetchedAt: now,
+  };
+}
+
+describe('Repositories', () => {
+  it('creates a default profile and versions resume data', async () => {
+    const { repos } = await setup();
+    const profile = await repos.ensureDefaultProfile();
+    expect(profile.id).toBe(DEFAULT_PROFILE_ID);
+
+    const resume = await repos.saveResume({
+      profileId: profile.id,
+      fileName: 'cv.pdf',
+      mime: 'application/pdf',
+      blob: new Blob(['resume']),
+      text: 'Java 后端开发',
+    });
+    expect(resume.textHash).toHaveLength(16);
+
+    const first = await repos.saveAbilityProfile(profile.id, resume.id, EMPTY_ABILITY_PROFILE, 'model-a');
+    const second = await repos.saveAbilityProfile(profile.id, resume.id, { ...EMPTY_ABILITY_PROFILE, skills: ['Java'] }, 'model-a');
+    expect(first.version).toBe(1);
+    expect(second.version).toBe(2);
+    expect((await repos.getCurrentAbilityProfile(profile.id))?.skills).toEqual(['Java']);
+
+    await repos.saveCriteria(profile.id, EMPTY_CRITERIA, false);
+    const criteria = await repos.saveCriteria(profile.id, { ...EMPTY_CRITERIA, scoreThreshold: 85 }, true);
+    expect(criteria.version).toBe(2);
+    expect(criteria.confirmed).toBe(true);
+    expect((await repos.getCurrentCriteria(profile.id))?.version).toBe(2);
+  });
+
+  it('stores jobs and evaluations and finds cache entries', async () => {
+    const { repos } = await setup();
+    const jobDetail = detail('job-1');
+    const jobRecord: JobRecord = { ...jobDetail, detail: jobDetail, discoveredAt: now };
+    await repos.upsertJob(jobRecord);
+    expect((await repos.getJob('job-1'))?.detail?.jdHash).toBe('hash-job-1');
+
+    const evaluation: EvaluationRecord = {
+      id: 'eval-1',
+      jobId: 'job-1',
+      profileId: DEFAULT_PROFILE_ID,
+      abilityVersion: 1,
+      criteriaVersion: 1,
+      promptVersion: '2026-12-28.v1',
+      jdHash: 'hash-job-1',
+      cacheKey: 'cache-1',
+      hardGate: { passed: true, failures: [] },
+      ai: null,
+      decision: { outcome: 'reject', queueTarget: 'none', reasons: ['低分'] },
+      error: null,
+      createdAt: now,
+    };
+    await repos.saveEvaluation(evaluation);
+    expect((await repos.findEvaluationByCacheKey('cache-1'))?.id).toBe('eval-1');
+    expect((await repos.getEvaluation('eval-1'))?.jobId).toBe('job-1');
+  });
+
+  it('manages queue items, manual follow-ups, contacts and attempts', async () => {
+    const { repos } = await setup();
+    const first = await repos.addQueueItem({ jobId: 'job-1', profileId: DEFAULT_PROFILE_ID, fromRunId: 'run-1', evaluationId: 'eval-1' });
+    expect(first?.order).toBe(1);
+    expect(await repos.addQueueItem({ jobId: 'job-1', profileId: DEFAULT_PROFILE_ID, fromRunId: 'run-1', evaluationId: 'eval-1' })).toBeNull();
+
+    const second = await repos.addQueueItem({ jobId: 'job-2', profileId: DEFAULT_PROFILE_ID, fromRunId: 'run-1', evaluationId: 'eval-2' });
+    expect(second?.order).toBe(2);
+    expect((await repos.listQueueItems({ status: 'pending' })).map((item) => item.jobId)).toEqual(['job-1', 'job-2']);
+    expect((await repos.updateQueueItemStatus(first!.id, 'applied'))?.status).toBe('applied');
+
+    expect(await repos.addManualFollowup({ jobId: 'job-3', profileId: DEFAULT_PROFILE_ID, evaluationId: 'eval-3', reason: '同 HR' })).not.toBeNull();
+    expect(await repos.addManualFollowup({ jobId: 'job-3', profileId: DEFAULT_PROFILE_ID, evaluationId: 'eval-3', reason: '同 HR' })).toBeNull();
+    expect((await repos.listManualFollowups(DEFAULT_PROFILE_ID)).length).toBe(1);
+
+    await repos.recordContactedHr({
+      hrKey: 'hr:hr-1',
+      company: '甲公司',
+      hrName: '张三',
+      hrId: 'hr-1',
+      jobId: 'job-1',
+      companyTitleKey: '甲公司::java开发工程师',
+      source: 'plugin',
+      contactedAt: now,
+    });
+    expect(await repos.hasContactedHr('hr:hr-1')).toBe(true);
+
+    await repos.saveAttempt({
+      id: 'attempt-1',
+      jobId: 'job-1',
+      queueItemId: 'q-1',
+      runId: 'run-1',
+      startedAt: now,
+      finishedAt: now + 500,
+      result: 'applied',
+      evidence: '继续沟通',
+      errorCode: null,
+      durationMs: 500,
+      companyTitleKey: '甲公司::java开发工程师',
+    });
+    expect(await repos.countDeliveredSince(now - 1)).toBe(1);
+    expect((await repos.listAttempts()).length).toBe(1);
+  });
+
+  it('builds dedupe context from persisted facts', async () => {
+    const { repos } = await setup();
+    await repos.addQueueItem({ jobId: 'queued-job', profileId: DEFAULT_PROFILE_ID, fromRunId: 'run-1', evaluationId: 'e-0' });
+    await repos.saveAttempt({
+      id: 'attempt-1',
+      jobId: 'applied-job',
+      queueItemId: 'q-1',
+      runId: 'run-1',
+      startedAt: now,
+      finishedAt: now,
+      result: 'applied',
+      evidence: 'ok',
+      errorCode: null,
+      durationMs: 0,
+      companyTitleKey: '甲公司::java开发工程师',
+    });
+    await repos.recordContactedHr({
+      hrKey: 'hr:hr-9',
+      company: '乙公司',
+      jobId: 'applied-job',
+      companyTitleKey: '乙公司::后端开发',
+      source: 'plugin',
+      contactedAt: now,
+    });
+    await repos.saveEvaluation({
+      id: 'eval-1',
+      jobId: 'evaluated-job',
+      profileId: DEFAULT_PROFILE_ID,
+      abilityVersion: 1,
+      criteriaVersion: 2,
+      promptVersion: 'p1',
+      jdHash: 'h',
+      cacheKey: 'c',
+      hardGate: { passed: true, failures: [] },
+      ai: null,
+      decision: { outcome: 'reject', queueTarget: 'none', reasons: ['no'] },
+      error: null,
+      createdAt: now,
+    });
+
+    const ctx = await repos.buildDedupeContext({
+      profileId: DEFAULT_PROFILE_ID,
+      companyTitleWindowDays: 90,
+      abilityVersion: 1,
+      criteriaVersion: 2,
+      promptVersion: 'p1',
+    });
+    expect(ctx.appliedJobIds.has('applied-job')).toBe(true);
+    expect(ctx.activeJobIds.has('queued-job')).toBe(true);
+    expect(ctx.evaluatedJobIds.has('evaluated-job')).toBe(true);
+    expect(ctx.contactedHrKeys.has('hr:hr-9')).toBe(true);
+    expect(ctx.contactedCompanyTitles.map((item) => item.key)).toContain('甲公司::java开发工程师');
+  });
+
+  it('stores runs and run items, and clears all stores', async () => {
+    const { db, repos } = await setup();
+    const run: RunRecord = {
+      id: 'run-1',
+      profileId: DEFAULT_PROFILE_ID,
+      mode: 'screen',
+      source: 'search',
+      status: 'running',
+      phase: 'screening',
+      startedAt: now,
+      endedAt: null,
+      error: null,
+      snapshot: {
+        abilityVersion: 1,
+        criteriaVersion: 1,
+        scoreThreshold: 80,
+        minConfidence: 'high',
+        safety: {
+          dailyCap: 40,
+          perRunCap: 20,
+          minIntervalMs: 1,
+          maxIntervalMs: 2,
+          batchSize: 10,
+          batchRestMinMs: 1,
+          batchRestMaxMs: 2,
+          candidateCapPerRun: 100,
+          aiConcurrency: 2,
+        },
+        dedupe: { companyTitleWindowDays: 90 },
+        ai: { baseUrl: 'https://api.example.com/v1', model: 'm' },
+      },
+      checkpoint: null,
+      counters: createEmptyCounters(),
+    };
+    await repos.saveRun(run);
+    await repos.saveRunItem({ id: 'run-1:job-1', runId: 'run-1', jobId: 'job-1', title: 'Java', company: '甲公司', stage: 'queue', outcome: 'queued', reason: 'ok', createdAt: now });
+    expect((await repos.getRun('run-1'))?.status).toBe('running');
+    expect((await repos.listRuns()).length).toBe(1);
+    expect((await repos.listRunItems('run-1')).length).toBe(1);
+
+    await repos.clearAll();
+    expect(await repos.getProfile(DEFAULT_PROFILE_ID)).toBeNull();
+  });
+});
