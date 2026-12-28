@@ -162,7 +162,12 @@ export class RunService {
         run.error = null;
       } else {
         run.status = 'paused';
-        run.phase = error instanceof RiskControlError ? 'risk_paused' : 'error';
+        run.phase =
+          error instanceof RiskControlError
+            ? error.code === 'daily_limit'
+              ? 'boss_limit_reached'
+              : 'risk_paused'
+            : 'error';
         run.error = error instanceof Error ? error.message : String(error);
       }
     }

@@ -57,5 +57,6 @@ describe('settings form', () => {
     expect(() =>
       formToSavePayload({ ...form, batchRestMinSec: '10', batchRestMaxSec: '5' }),
     ).toThrow('批次最大休息');
+    expect(() => formToSavePayload({ ...form, dailyCap: '151' })).toThrow('每日上限');
   });
 });

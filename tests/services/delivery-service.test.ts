@@ -237,6 +237,45 @@ describe('DeliveryService', () => {
     ]);
   });
 
+  it('auto-pauses before the 151st delivery when today already reached 150', async () => {
+    const { repos, ability, criteria } = await setupRepos();
+    await seedQueuedJob(repos, ability, criteria, 'job-daily-limit');
+    for (let index = 0; index < 150; index += 1) {
+      await repos.saveAttempt({
+        id: `attempt-${index}`,
+        jobId: `old-${index}`,
+        queueItemId: `queue-${index}`,
+        runId: 'old-run',
+        startedAt: now,
+        finishedAt: now,
+        result: 'applied',
+        evidence: '按钮状态：继续沟通',
+        errorCode: null,
+        durationMs: 1,
+        companyTitleKey: `old-${index}::岗位`,
+      });
+    }
+    const greet = vi.fn();
+    const run = makeRun(ability, criteria);
+    const service = new DeliveryService({
+      adapter: { greet },
+      repos,
+      evaluation: unusedEvaluator,
+      now: () => now,
+      sleep: vi.fn(async () => undefined),
+      random: () => 0.5,
+    });
+    await service.deliverQueue(run, ability, criteria, {
+      ...DEFAULT_SETTINGS,
+      safety: { ...DEFAULT_SETTINGS.safety, dailyCap: 150 },
+    });
+    expect(greet).not.toHaveBeenCalled();
+    expect(run.status).toBe('paused');
+    expect(run.phase).toBe('boss_limit_reached');
+    expect(run.error).toContain('150');
+    expect((await repos.listLogs()).some((log) => log.message.includes('150'))).toBe(true);
+  });
+
   it('re-evaluates stale queue items and does not greet when no longer passing', async () => {
     const { repos, ability, criteria } = await setupRepos();
     const { item, evaluation } = await seedQueuedJob(repos, ability, criteria, 'job-3', {

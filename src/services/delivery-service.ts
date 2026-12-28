@@ -111,8 +111,17 @@ class DeliverySessionImpl implements DeliverySession {
     const safety = await this.ensureSafety();
     const gate = safety.canDeliver();
     if (!gate.allowed) {
-      this.run.phase = 'limit_reached';
+      this.run.phase = gate.autoPause ? 'boss_limit_reached' : 'limit_reached';
       this.run.error = gate.reason;
+      if (gate.autoPause) {
+        this.run.status = 'paused';
+        await repos.addLog({
+          level: 'warn',
+          category: 'risk',
+          message: `${gate.reason}`,
+          runId: this.run.id,
+        });
+      }
       await this.persist();
       return false;
     }
@@ -324,8 +333,15 @@ class DeliverySessionImpl implements DeliverySession {
 
     if (greetOutcome.risk) {
       this.run.status = 'paused';
-      this.run.phase = 'risk_paused';
+      this.run.phase = greetOutcome.risk.code === 'daily_limit' ? 'boss_limit_reached' : 'risk_paused';
       this.run.error = greetOutcome.risk.message;
+      await repos.addLog({
+        level: greetOutcome.risk.code === 'daily_limit' ? 'warn' : 'error',
+        category: 'risk',
+        message: greetOutcome.risk.message,
+        runId: this.run.id,
+        jobId: job.jobId,
+      });
       await this.persist();
       return false;
     }

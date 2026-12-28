@@ -262,6 +262,16 @@ export function detectRiskSignal(root: ParentNode, url?: string): RiskSignal | n
   const body = (root as Document).body;
   const container = body ?? (root as unknown as Element);
   const text = readableText(container);
+  if (
+    /(今日|当天|每日)[^。！\n]{0,20}(沟通|打招呼|投递)[^。！\n]{0,12}(上限|用完|达到)|沟通次数已达上限|今日次数已用完|明日再试|明天再试/.test(
+      text,
+    )
+  ) {
+    return {
+      code: 'daily_limit',
+      message: 'BOSS 今日投递/沟通次数已达上限，任务已自动暂停，请明日再试',
+    };
+  }
   if (/操作过于频繁|访问过于频繁|请求过于频繁/.test(text)) {
     return { code: 'rate_limit', message: '检测到操作频繁提示，请暂停后人工确认' };
   }

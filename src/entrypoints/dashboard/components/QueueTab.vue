@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { DEFAULT_PROFILE_ID } from '@/core/constants';
+import { BOSS_DAILY_LIMIT, DEFAULT_PROFILE_ID } from '@/core/constants';
 import type {
   EvaluationRecord,
   JobRecord,
@@ -146,7 +146,7 @@ async function deliverQueueOnly(): Promise<void> {
     deliverQueueConfirmationText({
       pendingCount: counts.value.pending,
       perRunCap: settings.safety.perRunCap,
-      dailyCap: settings.safety.dailyCap,
+      dailyCap: Math.min(settings.safety.dailyCap, BOSS_DAILY_LIMIT),
       deliveredToday,
     }),
   );

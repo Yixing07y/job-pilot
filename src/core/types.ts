@@ -343,7 +343,7 @@ export interface GreetOutcome {
 }
 
 export interface RiskSignal {
-  code: 'captcha' | 'rate_limit' | 'login_required' | 'structure_changed';
+  code: 'captcha' | 'rate_limit' | 'daily_limit' | 'login_required' | 'structure_changed';
   message: string;
 }
 

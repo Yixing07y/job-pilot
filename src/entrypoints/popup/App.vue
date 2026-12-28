@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { browser } from 'wxt/browser';
-import { DEFAULT_PROFILE_ID } from '@/core/constants';
+import { BOSS_DAILY_LIMIT, DEFAULT_PROFILE_ID } from '@/core/constants';
 import type { RunItem, RunSource } from '@/core/types';
 import type { RunStatusView } from '@/messaging/protocol';
 import { backgroundApi } from '@/ui/background-client';
@@ -85,7 +85,7 @@ async function refresh(): Promise<void> {
     startOfDay.setHours(0, 0, 0, 0);
     deliveredToday.value = await repos.countDeliveredSince(startOfDay.getTime());
     perRunCap.value = settings.safety.perRunCap;
-    dailyCap.value = settings.safety.dailyCap;
+    dailyCap.value = Math.min(settings.safety.dailyCap, BOSS_DAILY_LIMIT);
     ready.value = {
       profile: Boolean(ability),
       criteria: Boolean(criteria?.confirmed),

@@ -189,7 +189,10 @@ onMounted(() => {
         </div>
       </div>
       <div class="grid-3">
-        <label class="field">每日投递上限<input v-model="form.dailyCap" /></label>
+        <label class="field">
+          每日投递上限（最高 150）
+          <input v-model="form.dailyCap" />
+        </label>
         <label class="field">单轮投递上限<input v-model="form.perRunCap" /></label>
         <label class="field">单轮候选上限<input v-model="form.candidateCapPerRun" /></label>
         <label class="field">最小间隔（秒）<input v-model="form.minIntervalSec" /></label>

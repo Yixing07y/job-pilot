@@ -1,4 +1,5 @@
 import type { DedupeSettings, SafetySettings } from '@/core/types';
+import { BOSS_DAILY_LIMIT } from '@/core/constants';
 import type { SettingsView } from '@/messaging/protocol';
 
 export interface SettingsForm {
@@ -80,7 +81,7 @@ export function formToSavePayload(form: SettingsForm): {
   dedupe: DedupeSettings;
 } {
   const timeoutMs = parseInteger(form.timeoutMs, '请求超时（ms）', 1000);
-  const dailyCap = parseInteger(form.dailyCap, '每日上限');
+  const dailyCap = parseInteger(form.dailyCap, '每日上限', 0, BOSS_DAILY_LIMIT);
   const perRunCap = parseInteger(form.perRunCap, '单轮上限');
   const minIntervalMs = parseSecondsToMs(form.minIntervalSec, '最小间隔');
   const maxIntervalMs = parseSecondsToMs(form.maxIntervalSec, '最大间隔');

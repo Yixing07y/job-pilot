@@ -75,4 +75,24 @@ describe('SafetyController', () => {
     await waiting;
     expect(neverResolve).toHaveBeenCalledTimes(1);
   });
+
+  it('auto-pauses at the BOSS daily limit of 150 even if the configured cap is higher', () => {
+    const settings = { ...DEFAULT_SETTINGS.safety, dailyCap: 150, perRunCap: 20 };
+    const atLimit = new SafetyController(
+      settings,
+      { now: () => 0, sleep: vi.fn(async () => undefined), random: () => 0.5 },
+      150,
+    );
+    expect(atLimit.canDeliver()).toMatchObject({
+      allowed: false,
+      autoPause: true,
+      reason: expect.stringContaining('150'),
+    });
+    const belowLimit = new SafetyController(
+      settings,
+      { now: () => 0, sleep: vi.fn(async () => undefined), random: () => 0.5 },
+      149,
+    );
+    expect(belowLimit.canDeliver()).toEqual({ allowed: true });
+  });
 });

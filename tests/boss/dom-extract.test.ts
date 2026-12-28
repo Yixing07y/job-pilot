@@ -72,6 +72,14 @@ describe('BOSS DOM extraction', () => {
     expect(detectRiskSignal(fixture('detail.html'))).toBeNull();
   });
 
+  it('detects the BOSS daily greeting limit message as daily_limit', () => {
+    const dailyLimit = new DOMParser().parseFromString(
+      '<p>今日沟通次数已达上限，请明日再试</p>',
+      'text/html',
+    );
+    expect(detectRiskSignal(dailyLimit)?.code).toBe('daily_limit');
+  });
+
   it('detects the BOSS security verification URL as a captcha risk', () => {
     const doc = fixture('detail.html');
     expect(

@@ -1,4 +1,9 @@
 import type { GreetResult, SafetySettings } from '@/core/types';
+import { BOSS_DAILY_LIMIT } from '@/core/constants';
+
+export type SafetyGate =
+  | { allowed: true }
+  | { allowed: false; reason: string; autoPause?: boolean };
 
 export interface SafetyDeps {
   now: () => number;
@@ -17,7 +22,14 @@ export class SafetyController {
     private deliveredToday = 0,
   ) {}
 
-  canDeliver(): { allowed: true } | { allowed: false; reason: string } {
+  canDeliver(): SafetyGate {
+    if (this.deliveredToday >= BOSS_DAILY_LIMIT) {
+      return {
+        allowed: false,
+        reason: `已达到 BOSS 每日 ${BOSS_DAILY_LIMIT} 次投递上限，已自动暂停`,
+        autoPause: true,
+      };
+    }
     if (this.deliveredToday >= this.settings.dailyCap) {
       return { allowed: false, reason: `已达到每日投递上限 ${this.settings.dailyCap}` };
     }

@@ -38,6 +38,7 @@ export const RUN_PHASE_LABELS: Record<string, string> = {
   stopped: '已停止',
   error: '异常暂停',
   risk_paused: '风控暂停',
+  boss_limit_reached: '达到 BOSS 每日上限',
   limit_reached: '达到限额',
   interrupted: '被中断',
 };
