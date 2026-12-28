@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue';
 import { backgroundApi } from '@/ui/background-client';
 import { ensureAiPermission } from '@/ui/permissions';
+import { getRepos } from '@/ui/repos';
 import {
   emptySettingsForm,
   formToSavePayload,
@@ -54,6 +55,12 @@ async function save(): Promise<void> {
     await backgroundApi.saveSettings(formToSavePayload(form));
     form.apiKey = '';
     message.value = '设置已保存';
+    const repos = await getRepos();
+    await repos.addLog({
+      level: 'success',
+      category: 'settings',
+      message: 'AI 配置与安全限额设置已保存',
+    });
     await load();
   } catch (reason) {
     error.value = errorMessage(reason);
@@ -74,6 +81,12 @@ async function testAi(): Promise<void> {
       apiKey: form.apiKey.trim() || undefined,
     });
     message.value = 'AI 连接测试成功';
+    const repos = await getRepos();
+    await repos.addLog({
+      level: 'success',
+      category: 'settings',
+      message: 'AI 模型连接测试成功',
+    });
   } catch (reason) {
     error.value = errorMessage(reason);
   } finally {
@@ -102,6 +115,12 @@ async function clearData(): Promise<void> {
   try {
     await backgroundApi.clearData();
     message.value = '本地数据已清空';
+    const repos = await getRepos();
+    await repos.addLog({
+      level: 'warn',
+      category: 'system',
+      message: '已清空全部本地数据并恢复默认设置',
+    });
     await load();
   } catch (reason) {
     error.value = errorMessage(reason);
@@ -117,18 +136,37 @@ onMounted(() => {
 
 <template>
   <div>
-    <p v-if="error" class="error">{{ error }}</p>
-    <p v-if="message" class="success">{{ message }}</p>
-    <p v-if="loading" class="muted">正在加载设置…</p>
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">设置</h1>
+        <p class="page-subtitle">配置 AI 模型、投递安全限额、去重规则与本地数据。</p>
+      </div>
+    </div>
+
+    <p v-if="error" class="notice notice-error">{{ error }}</p>
+    <p v-if="message" class="notice notice-success">{{ message }}</p>
+    <p v-if="loading" class="loading-state">正在加载设置…</p>
 
     <section class="card">
-      <h2>AI 配置（OpenAI 兼容）</h2>
-      <div class="grid">
+      <div class="card-header">
+        <div>
+          <h2>AI 配置</h2>
+          <p class="muted">支持 OpenAI 兼容接口，用于简历解析与岗位复筛。</p>
+        </div>
+        <span :class="['pill', loaded ? 'pill-ok' : 'pill-warn']">
+          {{ loaded ? '已加载' : '未加载' }}
+        </span>
+      </div>
+      <div class="grid-2">
         <label class="field">Base URL<input v-model="form.baseUrl" placeholder="https://api.deepseek.com/v1" /></label>
         <label class="field">Model<input v-model="form.model" placeholder="deepseek-chat" /></label>
         <label class="field">
           API Key
-          <input v-model="form.apiKey" type="password" :placeholder="hasApiKey ? '已保存，留空则不修改' : '请输入 API Key'" />
+          <input
+            v-model="form.apiKey"
+            type="password"
+            :placeholder="hasApiKey ? '已保存，留空则不修改' : '请输入 API Key'"
+          />
         </label>
         <label class="field">请求超时（毫秒）<input v-model="form.timeoutMs" /></label>
       </div>
@@ -138,11 +176,18 @@ onMounted(() => {
         </button>
         <button class="btn btn-primary" :disabled="!loaded || busy" @click="save">保存设置</button>
       </div>
-      <p v-if="!loaded && !loading" class="error">设置尚未加载成功，请刷新或重试，避免覆盖已保存配置。</p>
+      <p v-if="!loaded && !loading" class="notice notice-error mt-12">
+        设置尚未加载成功，请刷新或重试，避免覆盖已保存配置。
+      </p>
     </section>
 
     <section class="card">
-      <h2>安全与限额</h2>
+      <div class="card-header">
+        <div>
+          <h2>安全与限额</h2>
+          <p class="muted">控制自动投递的节奏与上限，降低风控风险。</p>
+        </div>
+      </div>
       <div class="grid-3">
         <label class="field">每日投递上限<input v-model="form.dailyCap" /></label>
         <label class="field">单轮投递上限<input v-model="form.perRunCap" /></label>
@@ -154,25 +199,33 @@ onMounted(() => {
         <label class="field">批次最大休息（秒）<input v-model="form.batchRestMaxSec" /></label>
         <label class="field">AI 并发数（1-8）<input v-model="form.aiConcurrency" /></label>
       </div>
-      <h3>去重规则</h3>
-      <div class="grid">
+      <div class="divider"></div>
+      <h3 class="section-title">去重规则</h3>
+      <div class="grid-2">
         <label class="field">
           同公司同岗位窗口（天，0 表示永久）
           <input v-model="form.companyTitleWindowDays" />
         </label>
       </div>
-      <p class="muted">同岗位已投递/结果未知永久跳过；同 HR 已触达永久跳过自动投递；这些规则固定启用。</p>
+      <p class="muted">
+        同岗位已投递/结果未知永久跳过；同 HR 已触达永久跳过自动投递；这些规则固定启用。
+      </p>
     </section>
 
     <section class="card">
-      <h2>诊断与数据管理</h2>
+      <div class="card-header">
+        <div>
+          <h2>诊断与数据管理</h2>
+          <p class="muted">检查 BOSS 页面连接情况，或清空全部本地数据。</p>
+        </div>
+      </div>
       <div class="actions">
         <button class="btn" @click="runSelfCheck">BOSS 页面自检</button>
         <button class="btn btn-danger" :disabled="clearing" @click="clearData">
           {{ clearing ? '清空中…' : '清空全部本地数据' }}
         </button>
       </div>
-      <pre v-if="diagnostics" class="pre">{{ diagnostics }}</pre>
+      <pre v-if="diagnostics" class="pre mt-12">{{ diagnostics }}</pre>
     </section>
   </div>
 </template>

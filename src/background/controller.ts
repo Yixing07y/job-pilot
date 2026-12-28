@@ -61,6 +61,13 @@ export class BackgroundController {
       })
       .catch((error: unknown) => {
         this.startError = error instanceof Error ? error.message : String(error);
+        void this.deps.repos
+          .addLog({
+            level: 'error',
+            category: 'run',
+            message: `任务启动失败：${this.startError}`,
+          })
+          .catch(() => undefined);
       })
       .finally(() => {
         this.starting = false;

@@ -233,6 +233,13 @@ export class ScreeningService {
           run.counters.manualFollowup += 1;
           ctx.activeJobIds.add(card.jobId);
           await recordItem(card, 'manual', 'manual_followup', outcome.reason);
+          await repos.addLog({
+            level: 'warn',
+            category: 'queue',
+            message: `需手动跟进：${card.title} · ${card.company}；${outcome.reason || '已与该 HR 沟通'}`,
+            runId: run.id,
+            jobId: card.jobId,
+          });
         } else {
           run.counters.coarseRejected += 1;
           await recordItem(card, 'coarse', 'rejected', '已存在需手动跟进记录');
@@ -249,6 +256,14 @@ export class ScreeningService {
           queuedItemId = added.id;
           ctx.activeJobIds.add(card.jobId);
           await recordItem(card, 'queue', 'queued', outcome.reason);
+          const score = outcome.record.ai?.score;
+          await repos.addLog({
+            level: 'success',
+            category: 'queue',
+            message: `加入待投队列：${card.title} · ${card.company}${score != null ? `（匹配分 ${score}）` : ''}`,
+            runId: run.id,
+            jobId: card.jobId,
+          });
         } else {
           run.counters.coarseRejected += 1;
           await recordItem(card, 'coarse', 'rejected', '已在队列中');

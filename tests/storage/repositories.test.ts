@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { openDB } from 'idb';
 import { DEFAULT_PROFILE_ID } from '@/core/constants';
 import { EMPTY_ABILITY_PROFILE, EMPTY_CRITERIA, createEmptyCounters } from '@/core/defaults';
 import { deleteAppDb, openAppDb } from '@/storage/db';
@@ -303,5 +304,51 @@ describe('Repositories', () => {
 
     await repos.clearAll();
     expect(await repos.getProfile(DEFAULT_PROFILE_ID)).toBeNull();
+  });
+
+  it('stores activity logs newest first, caps history and clears them', async () => {
+    const { repos } = await setup();
+    for (let index = 0; index < 505; index += 1) {
+      await repos.addLog({
+        level: index % 2 === 0 ? 'info' : 'warn',
+        category: 'queue',
+        message: `日志 ${index}`,
+      });
+    }
+    const all = await repos.listLogs(1000);
+    expect(all).toHaveLength(500);
+    expect(all[0]?.message).toBe('日志 504');
+    expect(all[499]?.message).toBe('日志 5');
+    expect((await repos.listLogs(3)).map((log) => log.message)).toEqual([
+      '日志 504',
+      '日志 503',
+      '日志 502',
+    ]);
+    await repos.clearLogs();
+    expect(await repos.listLogs()).toEqual([]);
+  });
+
+  it('upgrades an existing v1 database without losing profile data', async () => {
+    const name = `upgrade-${crypto.randomUUID()}`;
+    dbNames.push(name);
+    const legacy = await openDB(name, 1, {
+      upgrade(db) {
+        db.createObjectStore('profiles', { keyPath: 'id' });
+      },
+    });
+    await legacy.put('profiles', {
+      id: DEFAULT_PROFILE_ID,
+      name: '旧档案',
+      active: true,
+      createdAt: now,
+    });
+    legacy.close();
+
+    const db = await openAppDb(name);
+    openDbs.push(db);
+    const repos = new Repositories(db, () => now);
+    expect((await repos.getProfile(DEFAULT_PROFILE_ID))?.name).toBe('旧档案');
+    await repos.addLog({ level: 'info', category: 'system', message: '升级后日志' });
+    expect((await repos.listLogs())[0]?.message).toBe('升级后日志');
   });
 });

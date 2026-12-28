@@ -237,6 +237,13 @@ class DeliverySessionImpl implements DeliverySession {
       this.run.counters.unknown += 1;
       safety.recordResult('unknown');
       await this.recordItem(job, 'delivery', 'unknown', attempt.evidence ?? message);
+      await repos.addLog({
+        level: error instanceof RiskControlError ? 'warn' : 'error',
+        category: error instanceof RiskControlError ? 'risk' : 'delivery',
+        message: `投递异常：${job.title} · ${job.company}；${message}`,
+        runId: this.run.id,
+        jobId: job.jobId,
+      });
       this.run.status = 'paused';
       this.run.phase = error instanceof RiskControlError ? 'risk_paused' : 'error';
       this.run.error = message;
@@ -300,6 +307,13 @@ class DeliverySessionImpl implements DeliverySession {
       status === 'applied' ? 'applied' : status === 'unknown' ? 'unknown' : 'failed',
       result.evidence,
     );
+    await repos.addLog({
+      level: status === 'applied' ? 'success' : status === 'unknown' ? 'warn' : 'error',
+      category: 'delivery',
+      message: `${status === 'applied' ? '投递成功' : status === 'unknown' ? '投递结果未知' : '投递失败'}：${job.title} · ${job.company}；${result.evidence}`,
+      runId: this.run.id,
+      jobId: job.jobId,
+    });
     await this.persist();
 
     if (greetOutcome.risk) {

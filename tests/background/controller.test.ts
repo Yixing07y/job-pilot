@@ -121,9 +121,10 @@ describe('BackgroundController', () => {
     const controller = new BackgroundController({ repos, runService, now: () => now });
     await controller.init();
     await controller.startRun('screen', 'search');
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 10));
     const status = await controller.getRunStatus();
     expect(status.starting).toBe(false);
     expect(status.error).toBe('请先配置 AI 模型');
+    expect((await repos.listLogs())[0]?.message).toContain('任务启动失败');
   });
 });

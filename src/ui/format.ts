@@ -24,6 +24,50 @@ export const STAGE_LABELS: Record<string, string> = {
   delivery: '投递',
 };
 
+export const RUN_MODE_LABELS: Record<string, string> = {
+  screen: '仅筛选',
+  apply: '筛选且投递',
+};
+
+export const RUN_PHASE_LABELS: Record<string, string> = {
+  screening: '筛选中',
+  delivery: '投递中',
+  done: '已完成',
+  stopped: '已停止',
+  error: '异常暂停',
+  risk_paused: '风控暂停',
+  limit_reached: '达到限额',
+  interrupted: '被中断',
+};
+
+export const OUTCOME_LABELS: Record<string, string> = {
+  rejected: '拒绝',
+  queued: '入队',
+  manual_followup: '需手动跟进',
+  applied: '已投递',
+  unknown: '结果未知',
+  failed: '失败',
+  error: '错误',
+};
+
+export const LOG_LEVEL_LABELS: Record<string, string> = {
+  info: '信息',
+  success: '成功',
+  warn: '警告',
+  error: '错误',
+};
+
+export const LOG_CATEGORY_LABELS: Record<string, string> = {
+  system: '系统',
+  profile: '档案',
+  criteria: '条件',
+  settings: '设置',
+  queue: '队列',
+  run: '任务',
+  delivery: '投递',
+  risk: '风控',
+};
+
 export const RUN_SOURCE_LABELS: Record<string, string> = {
   search: '条件搜索',
   recommend: '首页推荐',
@@ -36,6 +80,27 @@ export function formatTime(timestamp: number | null | undefined): string {
   const date = new Date(timestamp);
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function formatDateTime(timestamp: number | null | undefined): string {
+  if (!timestamp) return '—';
+  const date = new Date(timestamp);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+export function formatDuration(
+  start: number | null | undefined,
+  end: number | null | undefined,
+): string {
+  if (!start || !end || end < start) return '—';
+  const seconds = Math.max(0, Math.round((end - start) / 1000));
+  if (seconds < 60) return `${seconds} 秒`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  if (minutes < 60) return `${minutes} 分 ${rest} 秒`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours} 小时 ${minutes % 60} 分`;
 }
 
 export function shortText(text: string, max = 80): string {

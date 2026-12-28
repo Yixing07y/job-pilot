@@ -1,5 +1,6 @@
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type {
+  ActivityLog,
   AbilityProfileRecord,
   ApplicationAttempt,
   ContactedHr,
@@ -27,6 +28,7 @@ export const APP_STORE_NAMES = [
   'application_attempts',
   'runs',
   'run_items',
+  'activity_logs',
 ] as const;
 
 export interface AppDB extends DBSchema {
@@ -70,44 +72,50 @@ export interface AppDB extends DBSchema {
     value: RunItem;
     indexes: { 'by-run': string };
   };
+  activity_logs: { key: string; value: ActivityLog };
 }
 
 export async function openAppDb(name = 'resume-sender'): Promise<IDBPDatabase<AppDB>> {
-  return openDB<AppDB>(name, 1, {
-    upgrade(db) {
-      db.createObjectStore('profiles', { keyPath: 'id' });
-      db.createObjectStore('resumes', { keyPath: 'id' });
+  return openDB<AppDB>(name, 2, {
+    upgrade(db, oldVersion) {
+      if (oldVersion < 1) {
+        db.createObjectStore('profiles', { keyPath: 'id' });
+        db.createObjectStore('resumes', { keyPath: 'id' });
 
-      const ability = db.createObjectStore('ability_profiles', { keyPath: 'id' });
-      ability.createIndex('by-profile', 'profileId');
+        const ability = db.createObjectStore('ability_profiles', { keyPath: 'id' });
+        ability.createIndex('by-profile', 'profileId');
 
-      const criteria = db.createObjectStore('criteria', { keyPath: 'id' });
-      criteria.createIndex('by-profile', 'profileId');
+        const criteria = db.createObjectStore('criteria', { keyPath: 'id' });
+        criteria.createIndex('by-profile', 'profileId');
 
-      db.createObjectStore('jobs', { keyPath: 'jobId' });
+        db.createObjectStore('jobs', { keyPath: 'jobId' });
 
-      const evaluations = db.createObjectStore('evaluations', { keyPath: 'id' });
-      evaluations.createIndex('by-cache', 'cacheKey');
-      evaluations.createIndex('by-job', 'jobId');
+        const evaluations = db.createObjectStore('evaluations', { keyPath: 'id' });
+        evaluations.createIndex('by-cache', 'cacheKey');
+        evaluations.createIndex('by-job', 'jobId');
 
-      const queue = db.createObjectStore('queue_items', { keyPath: 'id' });
-      queue.createIndex('by-status', 'status');
-      queue.createIndex('by-job', 'jobId');
+        const queue = db.createObjectStore('queue_items', { keyPath: 'id' });
+        queue.createIndex('by-status', 'status');
+        queue.createIndex('by-job', 'jobId');
 
-      const manual = db.createObjectStore('manual_followups', { keyPath: 'id' });
-      manual.createIndex('by-profile', 'profileId');
-      manual.createIndex('by-job', 'jobId');
+        const manual = db.createObjectStore('manual_followups', { keyPath: 'id' });
+        manual.createIndex('by-profile', 'profileId');
+        manual.createIndex('by-job', 'jobId');
 
-      db.createObjectStore('contacted_hrs', { keyPath: 'hrKey' });
+        db.createObjectStore('contacted_hrs', { keyPath: 'hrKey' });
 
-      const attempts = db.createObjectStore('application_attempts', { keyPath: 'id' });
-      attempts.createIndex('by-job', 'jobId');
-      attempts.createIndex('by-run', 'runId');
+        const attempts = db.createObjectStore('application_attempts', { keyPath: 'id' });
+        attempts.createIndex('by-job', 'jobId');
+        attempts.createIndex('by-run', 'runId');
 
-      db.createObjectStore('runs', { keyPath: 'id' });
+        db.createObjectStore('runs', { keyPath: 'id' });
 
-      const runItems = db.createObjectStore('run_items', { keyPath: 'id' });
-      runItems.createIndex('by-run', 'runId');
+        const runItems = db.createObjectStore('run_items', { keyPath: 'id' });
+        runItems.createIndex('by-run', 'runId');
+      }
+      if (oldVersion < 2) {
+        db.createObjectStore('activity_logs', { keyPath: 'id' });
+      }
     },
   });
 }

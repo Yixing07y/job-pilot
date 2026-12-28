@@ -241,6 +241,26 @@ describe('RunService', () => {
     expect(run.status).toBe('completed');
     expect(run.counters.collected).toBe(0);
     expect(run.counters.applied).toBe(1);
+    expect(
+      (await repos.listLogs()).some((log) => log.message.includes('仅投队列任务自动结束')),
+    ).toBe(true);
+  });
+
+  it('completes a queue-only run immediately when nothing is pending', async () => {
+    const { repos, settingsStore } = await setup();
+    const adapter = new FakeAdapter([]);
+    const run = await start(
+      makeService(repos, settingsStore, adapter),
+      'apply',
+      'none',
+    );
+    expect(run.status).toBe('completed');
+    expect(run.phase).toBe('done');
+    expect(adapter.greetCalls).toBe(0);
+    expect(run.counters.applied).toBe(0);
+    expect(
+      (await repos.listLogs()).some((log) => log.message.includes('待投队列已清空')),
+    ).toBe(true);
   });
 
   it('delivers a newly passed job immediately before screening the next card', async () => {

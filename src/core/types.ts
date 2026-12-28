@@ -362,6 +362,18 @@ export interface RunProgressEvent {
   message?: string;
 }
 
+export type ActivityLogLevel = 'info' | 'success' | 'warn' | 'error';
+
+export interface ActivityLog {
+  id: string;
+  createdAt: number;
+  level: ActivityLogLevel;
+  category: string;
+  message: string;
+  runId?: string;
+  jobId?: string;
+}
+
 export interface RunControl {
   stopped: boolean;
 }

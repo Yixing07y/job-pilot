@@ -51,13 +51,19 @@ export class RunService {
       throw new Error(`BOSS 页面自检失败：${selfCheck.issues.join('；') || '页面结构异常'}`);
     }
 
+    const queueOnly = input.mode === 'apply' && input.source === 'none';
+    const modeLabel = input.mode === 'apply' ? '筛选且投递' : '仅筛选';
+    const sourceLabel =
+      { search: '条件搜索', recommend: '首页推荐', both: '两者都跑', none: '仅投待投队列' }[
+        input.source
+      ] ?? input.source;
     const run: RunRecord = {
       id: newId('run'),
       profileId: profile.id,
       mode: input.mode,
       source: input.source,
       status: 'running',
-      phase: 'screening',
+      phase: queueOnly ? 'delivery' : 'screening',
       startedAt: now(),
       endedAt: null,
       error: null,
@@ -75,6 +81,12 @@ export class RunService {
     };
 
     await repos.saveRun(run);
+    await repos.addLog({
+      level: 'info',
+      category: 'run',
+      message: `任务开始：${modeLabel} · 来源 ${sourceLabel}`,
+      runId: run.id,
+    });
     onRunCreated?.(run);
     onProgress?.({
       runId: run.id,
@@ -118,18 +130,30 @@ export class RunService {
     });
 
     try {
-      await screening.run(run, ability, criteria, settings, control);
+      if (!queueOnly) {
+        await screening.run(run, ability, criteria, settings, control);
+      }
       if (run.status === 'running' && input.mode === 'apply' && !control.stopped) {
-        run.phase = 'delivery';
-        await repos.saveRun(run);
-        onProgress?.({
-          runId: run.id,
-          phase: run.phase,
-          status: run.status,
-          counters: { ...run.counters },
-          currentJob: run.currentJob ?? null,
-        });
+        if (run.phase !== 'delivery') {
+          run.phase = 'delivery';
+          await repos.saveRun(run);
+          onProgress?.({
+            runId: run.id,
+            phase: run.phase,
+            status: run.status,
+            counters: { ...run.counters },
+            currentJob: run.currentJob ?? null,
+          });
+        }
         await deliverySession?.drainPending();
+        if (queueOnly && run.status === 'running' && !control.stopped) {
+          await repos.addLog({
+            level: 'success',
+            category: 'queue',
+            message: '待投队列已清空，仅投队列任务自动结束',
+            runId: run.id,
+          });
+        }
       }
     } catch (error) {
       run.status = 'paused';
@@ -148,6 +172,20 @@ export class RunService {
     }
     run.endedAt = now();
     await repos.saveRun(run);
+    const statusLabel =
+      run.status === 'completed'
+        ? '已完成'
+        : run.status === 'stopped'
+          ? '已停止'
+          : run.status === 'paused'
+            ? '已暂停'
+            : '失败';
+    await repos.addLog({
+      level: run.status === 'completed' ? 'success' : run.status === 'stopped' ? 'warn' : 'error',
+      category: run.phase === 'risk_paused' ? 'risk' : 'run',
+      message: `任务${statusLabel}：采集 ${run.counters.collected}，入队 ${run.counters.queued}，已投 ${run.counters.applied}，未知 ${run.counters.unknown}，失败 ${run.counters.failed}${run.error ? `；${run.error}` : ''}`,
+      runId: run.id,
+    });
     onProgress?.({
       runId: run.id,
       phase: run.phase,

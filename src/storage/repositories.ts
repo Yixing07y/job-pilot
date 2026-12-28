@@ -5,6 +5,8 @@ import { hashText } from '@/core/hash';
 import { newId } from '@/core/ids';
 import { companyTitleKeyFor } from '@/core/normalize';
 import type {
+  ActivityLog,
+  ActivityLogLevel,
   AbilityProfileData,
   AbilityProfileRecord,
   ApplicationAttempt,
@@ -23,6 +25,8 @@ import type {
 } from '@/core/types';
 import { APP_STORE_NAMES, type AppDB } from './db';
 
+const MAX_ACTIVITY_LOGS = 500;
+
 export class Repositories {
   constructor(
     private readonly db: IDBPDatabase<AppDB>,
@@ -40,6 +44,38 @@ export class Repositories {
     };
     await this.db.put('profiles', profile);
     return profile;
+  }
+
+  async addLog(input: {
+    level: ActivityLogLevel;
+    category: string;
+    message: string;
+    runId?: string;
+    jobId?: string;
+  }): Promise<ActivityLog> {
+    const log: ActivityLog = {
+      id: newId('log'),
+      createdAt: this.now(),
+      ...input,
+    };
+    await this.db.put('activity_logs', log);
+    const rows = await this.db.getAll('activity_logs');
+    if (rows.length > MAX_ACTIVITY_LOGS) {
+      rows.sort((a, b) => a.createdAt - b.createdAt);
+      for (const old of rows.slice(0, rows.length - MAX_ACTIVITY_LOGS)) {
+        await this.db.delete('activity_logs', old.id);
+      }
+    }
+    return log;
+  }
+
+  async listLogs(limit = 200): Promise<ActivityLog[]> {
+    const rows = await this.db.getAll('activity_logs');
+    return rows.sort((a, b) => b.createdAt - a.createdAt).slice(0, Math.max(0, limit));
+  }
+
+  async clearLogs(): Promise<void> {
+    await this.db.clear('activity_logs');
   }
 
   async getProfile(profileId = DEFAULT_PROFILE_ID): Promise<ProfileRecord | null> {

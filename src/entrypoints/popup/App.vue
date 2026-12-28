@@ -9,6 +9,9 @@ import {
   applyConfirmationText,
   deliverQueueConfirmationText,
   formatTime,
+  RUN_MODE_LABELS,
+  RUN_PHASE_LABELS,
+  RUN_SOURCE_LABELS,
   RUN_STATUS_LABELS,
 } from '@/ui/format';
 import { getRepos } from '@/ui/repos';
@@ -33,6 +36,13 @@ const currentJobMeta = computed(() => {
   return [job.company, job.city, job.salaryText].filter(Boolean).join(' · ');
 });
 const shownError = computed(() => error.value || status.value?.error || '');
+
+function runStatusClass(statusValue: string | undefined): string {
+  if (statusValue === 'completed') return 'pill-ok';
+  if (statusValue === 'running') return 'pill-info';
+  if (statusValue === 'paused') return 'pill-warn';
+  return 'pill-bad';
+}
 
 async function refresh(): Promise<void> {
   try {
@@ -130,15 +140,27 @@ onUnmounted(() => {
 
 <template>
   <main class="popup">
-    <header class="row">
-      <h1>求职筛选助手</h1>
+    <header class="popup-header">
+      <div class="row" style="justify-content: flex-start; gap: 9px">
+        <span class="brand-mark" style="width: 32px; height: 32px; font-size: 14px">求</span>
+        <div>
+          <h1 class="popup-title">求职筛选助手</h1>
+          <div class="popup-subtitle">BOSS 直聘 · 智能筛选与受控投递</div>
+        </div>
+      </div>
       <button class="btn btn-small" @click="openDashboard">打开面板</button>
     </header>
 
     <section class="status-bar">
-      <span :class="['pill', ready.profile ? 'pill-ok' : 'pill-bad']">简历档案</span>
-      <span :class="['pill', ready.criteria ? 'pill-ok' : 'pill-bad']">条件确认</span>
-      <span :class="['pill', ready.model ? 'pill-ok' : 'pill-bad']">AI 配置</span>
+      <span :class="['pill', ready.profile ? 'pill-ok' : 'pill-bad']">
+        简历 {{ ready.profile ? '就绪' : '未完成' }}
+      </span>
+      <span :class="['pill', ready.criteria ? 'pill-ok' : 'pill-bad']">
+        条件 {{ ready.criteria ? '已确认' : '未确认' }}
+      </span>
+      <span :class="['pill', ready.model ? 'pill-ok' : 'pill-bad']">
+        AI {{ ready.model ? '已配置' : '未配置' }}
+      </span>
       <span class="pill pill-info">待投 {{ pendingCount }}</span>
       <span class="pill pill-info">今日已投 {{ deliveredToday }}/{{ dailyCap }}</span>
     </section>
@@ -152,31 +174,33 @@ onUnmounted(() => {
       </select>
     </label>
 
-    <div class="actions">
-      <button class="btn btn-primary" :disabled="running" @click="start('screen')">开始筛选</button>
+    <div class="popup-actions">
+      <button class="btn btn-soft" :disabled="running" @click="start('screen')">开始筛选</button>
       <button class="btn btn-primary" :disabled="running" @click="start('apply')">
         开始筛选并投递
       </button>
-      <button
-        class="btn"
-        :disabled="running || pendingCount === 0"
-        @click="deliverQueueOnly"
-      >
+      <button class="btn" :disabled="running || pendingCount === 0" @click="deliverQueueOnly">
         投递待投队列
       </button>
       <button v-if="running" class="btn btn-danger" @click="stop">停止</button>
     </div>
 
-    <p v-if="shownError" class="error">{{ shownError }}</p>
+    <p v-if="shownError" class="notice notice-error">{{ shownError }}</p>
 
     <section v-if="currentRun" class="card">
       <div class="row">
         <strong>最近任务</strong>
         <span class="muted">{{ formatTime(currentRun.startedAt) }}</span>
       </div>
-      <p>
-        {{ RUN_STATUS_LABELS[currentRun.status] ?? currentRun.status }} / {{ currentRun.phase }}
-      </p>
+      <div class="item-meta" style="margin-top: 4px">
+        <span :class="['pill', runStatusClass(currentRun.status)]">
+          {{ RUN_STATUS_LABELS[currentRun.status] ?? currentRun.status }}
+        </span>
+        <span>{{ RUN_MODE_LABELS[currentRun.mode] ?? currentRun.mode }}</span>
+        <span>{{ RUN_SOURCE_LABELS[currentRun.source] ?? currentRun.source }}</span>
+        <span>{{ RUN_PHASE_LABELS[currentRun.phase] ?? currentRun.phase }}</span>
+      </div>
+
       <div v-if="running && currentRun.currentJob" class="current-job">
         <span
           :class="[
@@ -191,13 +215,32 @@ onUnmounted(() => {
           <div class="muted">{{ currentJobMeta }}</div>
         </div>
       </div>
-      <p v-if="currentRun.error" class="error">{{ currentRun.error }}</p>
+
+      <p v-if="currentRun.error" class="notice notice-error" style="margin: 8px 0 0">
+        {{ currentRun.error }}
+      </p>
+
       <div class="counters">
-        <span>采集 {{ currentRun.counters.collected }}</span>
-        <span>入队 {{ currentRun.counters.queued }}</span>
-        <span>已投 {{ currentRun.counters.applied }}</span>
-        <span>未知 {{ currentRun.counters.unknown }}</span>
-        <span>失败 {{ currentRun.counters.failed }}</span>
+        <div class="counter">
+          <strong>{{ currentRun.counters.collected }}</strong>
+          <span>采集</span>
+        </div>
+        <div class="counter">
+          <strong>{{ currentRun.counters.queued }}</strong>
+          <span>入队</span>
+        </div>
+        <div class="counter">
+          <strong>{{ currentRun.counters.applied }}</strong>
+          <span>已投</span>
+        </div>
+        <div class="counter">
+          <strong>{{ currentRun.counters.unknown }}</strong>
+          <span>未知</span>
+        </div>
+        <div class="counter">
+          <strong>{{ currentRun.counters.failed }}</strong>
+          <span>失败</span>
+        </div>
       </div>
     </section>
   </main>
