@@ -72,6 +72,29 @@ describe('BOSS DOM extraction', () => {
     expect(detectRiskSignal(fixture('detail.html'))).toBeNull();
   });
 
+  it('ignores hidden login prompts and script text on a logged-in page', () => {
+    const doc = new DOMParser().parseFromString(
+      `<body>
+        <div class="user-nav">李逸星</div>
+        <script>var msg = '请先登录';</script>
+        <div style="display:none">请先登录</div>
+        <div class="login-dialog" style="display:none">登录</div>
+      </body>`,
+      'text/html',
+    );
+    expect(detectRiskSignal(doc, 'https://www.zhipin.com/web/geek/jobs')).toBeNull();
+  });
+
+  it('classifies a visible login dialog as login_required', () => {
+    const doc = new DOMParser().parseFromString(
+      '<div class="login-dialog">请先登录</div>',
+      'text/html',
+    );
+    expect(detectRiskSignal(doc, 'https://www.zhipin.com/web/geek/jobs')?.code).toBe(
+      'login_required',
+    );
+  });
+
   it('finds greet button and detects success state', () => {
     const doc = fixture('detail.html');
     const button = findGreetButton(doc);

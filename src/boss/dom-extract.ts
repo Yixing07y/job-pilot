@@ -178,14 +178,44 @@ export function detectGreetSuccess(
 }
 
 export function detectRiskSignal(root: ParentNode, url?: string): RiskSignal | null {
-  const riskElement = root.querySelector(SELECTORS.risk);
-  if (riskElement) {
+  const isVisible = (element: Element): boolean => {
+    const view = element.ownerDocument?.defaultView;
+    let current: Element | null = element;
+    while (current) {
+      if (current.hasAttribute('hidden') || current.getAttribute('aria-hidden') === 'true') {
+        return false;
+      }
+      if (/display\s*:\s*none|visibility\s*:\s*hidden/i.test(current.getAttribute('style') ?? '')) {
+        return false;
+      }
+      const style = view?.getComputedStyle(current);
+      if (style && (style.display === 'none' || style.visibility === 'hidden')) {
+        return false;
+      }
+      current = current.parentElement;
+    }
+    return true;
+  };
+  const findVisible = (selector: string): Element | null => {
+    for (const element of Array.from(root.querySelectorAll(selector))) {
+      if (isVisible(element)) return element;
+    }
+    return null;
+  };
+
+  const captchaElement = findVisible(SELECTORS.captchaRisk);
+  if (captchaElement) {
     return {
       code: 'captcha',
-      message: `检测到安全验证页面：${textOf(riskElement) || '验证页面'}`,
+      message: `检测到安全验证页面：${textOf(captchaElement) || '验证页面'}`,
     };
   }
-  const text = rootText(root);
+  if (findVisible(SELECTORS.loginRisk)) {
+    return { code: 'login_required', message: 'BOSS 登录已失效，请重新登录' };
+  }
+  const body = (root as Document).body;
+  const container = body ?? (root as unknown as Element);
+  const text = readableText(container);
   if (/操作过于频繁|访问过于频繁|请求过于频繁/.test(text)) {
     return { code: 'rate_limit', message: '检测到操作频繁提示，请暂停后人工确认' };
   }

@@ -22,5 +22,6 @@ export const SELECTORS = {
   detailHrName: '.job-boss-info .name, .info-public .boss-name, .boss-name',
   detailHrActive: '.boss-online-tag, .boss-active-time, .info-public em, .job-status',
   greetButton: '.op-btn-chat, .btn-startchat, .start-chat-btn',
-  risk: '#captcha, .verify-slider, .geetest_panel, .dialog-verify, .risk-dialog, .login-dialog, .sign-in-dialog',
+  captchaRisk: '#captcha, .verify-slider, .geetest_panel, .dialog-verify, .risk-dialog',
+  loginRisk: '.login-dialog, .sign-in-dialog',
 } as const;

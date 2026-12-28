@@ -36,7 +36,13 @@ export function createChromeTabApi(): TabApi {
   return {
     async ensureTab(): Promise<number> {
       const tabs = await browser.tabs.query({ url: BOSS_TAB_PATTERNS });
-      const existing = tabs.find((tab) => tab.id != null);
+      const existing = [...tabs]
+        .filter((tab) => tab.id != null)
+        .sort(
+          (a, b) =>
+            Number(Boolean(b.active)) - Number(Boolean(a.active)) ||
+            (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0),
+        )[0];
       if (existing?.id != null) {
         await browser.tabs.update(existing.id, { active: true });
         await waitForContentScript(existing.id);
