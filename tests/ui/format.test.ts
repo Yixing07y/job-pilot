@@ -3,6 +3,7 @@ import {
   applyConfirmationText,
   deliverQueueConfirmationText,
   formatTime,
+  rejectedCount,
   shortText,
 } from '@/ui/format';
 
@@ -38,5 +39,12 @@ describe('format helpers', () => {
     expect(text).toContain('单轮上限：1');
     expect(text).toContain('1/2');
     expect(text).toContain('剩余额度：1');
+  });
+
+  it('counts rejected jobs across coarse, hard gate and AI stages', () => {
+    expect(rejectedCount(null)).toBe(0);
+    expect(
+      rejectedCount({ coarseRejected: 4, hardGateRejected: 2, aiRejected: 6 }),
+    ).toBe(12);
   });
 });

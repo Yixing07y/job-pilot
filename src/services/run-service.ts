@@ -183,7 +183,7 @@ export class RunService {
     await repos.addLog({
       level: run.status === 'completed' ? 'success' : run.status === 'stopped' ? 'warn' : 'error',
       category: run.phase === 'risk_paused' ? 'risk' : 'run',
-      message: `任务${statusLabel}：采集 ${run.counters.collected}，入队 ${run.counters.queued}，已投 ${run.counters.applied}，未知 ${run.counters.unknown}，失败 ${run.counters.failed}${run.error ? `；${run.error}` : ''}`,
+      message: `任务${statusLabel}：采集 ${run.counters.collected}，不匹配 ${run.counters.coarseRejected + run.counters.hardGateRejected + run.counters.aiRejected}（粗筛 ${run.counters.coarseRejected} / 硬门槛 ${run.counters.hardGateRejected} / AI ${run.counters.aiRejected}），入队 ${run.counters.queued}，已投 ${run.counters.applied}，未知 ${run.counters.unknown}，失败 ${run.counters.failed}${run.error ? `；${run.error}` : ''}`,
       runId: run.id,
     });
     onProgress?.({

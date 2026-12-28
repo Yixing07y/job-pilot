@@ -13,6 +13,7 @@ import {
   RUN_PHASE_LABELS,
   RUN_SOURCE_LABELS,
   RUN_STATUS_LABELS,
+  rejectedCount,
 } from '@/ui/format';
 import { getRepos } from '@/ui/repos';
 
@@ -36,6 +37,7 @@ const currentJobMeta = computed(() => {
   return [job.company, job.city, job.salaryText].filter(Boolean).join(' · ');
 });
 const shownError = computed(() => error.value || status.value?.error || '');
+const rejected = computed(() => rejectedCount(currentRun.value?.counters));
 
 function runStatusClass(statusValue: string | undefined): string {
   if (statusValue === 'completed') return 'pill-ok';
@@ -224,6 +226,10 @@ onUnmounted(() => {
         <div class="counter">
           <strong>{{ currentRun.counters.collected }}</strong>
           <span>采集</span>
+        </div>
+        <div class="counter">
+          <strong>{{ rejected }}</strong>
+          <span>不匹配</span>
         </div>
         <div class="counter">
           <strong>{{ currentRun.counters.queued }}</strong>

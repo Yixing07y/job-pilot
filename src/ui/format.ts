@@ -1,3 +1,5 @@
+import type { RunCounters } from '@/core/types';
+
 export const RUN_STATUS_LABELS: Record<string, string> = {
   running: '运行中',
   paused: '已暂停',
@@ -105,6 +107,13 @@ export function formatDuration(
 
 export function shortText(text: string, max = 80): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+export function rejectedCount(
+  counters: Pick<RunCounters, 'coarseRejected' | 'hardGateRejected' | 'aiRejected'> | null | undefined,
+): number {
+  if (!counters) return 0;
+  return counters.coarseRejected + counters.hardGateRejected + counters.aiRejected;
 }
 
 export function applyConfirmationText(input: {

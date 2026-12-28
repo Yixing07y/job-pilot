@@ -11,6 +11,7 @@ import {
   STAGE_LABELS,
   formatDateTime,
   formatDuration,
+  rejectedCount,
 } from '@/ui/format';
 import { getRepos } from '@/ui/repos';
 
@@ -30,7 +31,15 @@ const summary = computed(() => {
   const applied = attempts.value.filter((attempt) => attempt.result === 'applied').length;
   const unknown = attempts.value.filter((attempt) => attempt.result === 'unknown').length;
   const failed = attempts.value.filter((attempt) => attempt.result === 'failed').length;
-  return { runs: runs.value.length, attempts: attempts.value.length, applied, unknown, failed };
+  const rejected = runs.value.reduce((sum, run) => sum + rejectedCount(run.counters), 0);
+  return {
+    runs: runs.value.length,
+    attempts: attempts.value.length,
+    applied,
+    unknown,
+    failed,
+    rejected,
+  };
 });
 
 function errorMessage(reason: unknown): string {
@@ -151,6 +160,10 @@ onMounted(() => {
         <div class="stat-label">未知 / 失败</div>
         <div class="stat-value warn">{{ summary.unknown }} / {{ summary.failed }}</div>
       </div>
+      <div class="stat-card">
+        <div class="stat-label">筛选拒绝</div>
+        <div class="stat-value">{{ summary.rejected }}</div>
+      </div>
     </div>
 
     <div class="history-grid">
@@ -182,6 +195,7 @@ onMounted(() => {
             </div>
             <div class="run-card-counters">
               <span>采集 {{ run.counters.collected }}</span>
+              <span>拒绝 {{ rejectedCount(run.counters) }}</span>
               <span>入队 {{ run.counters.queued }}</span>
               <span>已投 {{ run.counters.applied }}</span>
               <span>未知 {{ run.counters.unknown }}</span>
@@ -220,6 +234,12 @@ onMounted(() => {
             </span>
             <span>
               模式：<strong>{{ RUN_MODE_LABELS[selectedRun.mode] ?? selectedRun.mode }}</strong>
+            </span>
+            <span>
+              筛选拒绝：<strong>{{ rejectedCount(selectedRun.counters) }}</strong>
+              （粗筛 {{ selectedRun.counters.coarseRejected }} / 硬门槛
+              {{ selectedRun.counters.hardGateRejected }} / AI
+              {{ selectedRun.counters.aiRejected }}）
             </span>
           </div>
 
