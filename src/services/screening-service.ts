@@ -1,0 +1,247 @@
+import { PROMPT_VERSION } from '@/core/constants';
+import { addCompanyTitleContact, checkDedupe, type DedupeContext } from '@/core/dedupe';
+import { coarseRejectReason } from '@/core/coarse-filter';
+import { hashText } from '@/core/hash';
+import { companyTitleKeyFor, hrKeyFor } from '@/core/normalize';
+import { buildSearchQueries } from '@/core/search-plan';
+import type {
+  AbilityProfileRecord,
+  AppSettings,
+  CriteriaRecord,
+  JobCard,
+  JobDetail,
+  JobRecord,
+  RunControl,
+  RunItem,
+  RunProgressEvent,
+  RunRecord,
+} from '@/core/types';
+import { RiskControlError, type BossAdapter } from '@/boss/adapter';
+import type { Repositories } from '@/storage/repositories';
+import type { EvaluationService } from './evaluation-service';
+
+export interface ScreeningDeps {
+  adapter: BossAdapter;
+  evaluation: EvaluationService;
+  repos: Repositories;
+  now: () => number;
+  sleep: (ms: number) => Promise<void>;
+  onProgress?: (event: RunProgressEvent) => void;
+}
+
+export class ScreeningService {
+  constructor(private readonly deps: ScreeningDeps) {}
+
+  async run(
+    run: RunRecord,
+    ability: AbilityProfileRecord,
+    criteria: CriteriaRecord,
+    settings: AppSettings,
+    control: RunControl = { stopped: false },
+  ): Promise<void> {
+    const { adapter, evaluation, repos, now, sleep, onProgress } = this.deps;
+    const ctx: DedupeContext = await repos.buildDedupeContext({
+      profileId: run.profileId,
+      companyTitleWindowDays: settings.dedupe.companyTitleWindowDays,
+      abilityVersion: ability.version,
+      criteriaVersion: criteria.version,
+      promptVersion: PROMPT_VERSION,
+    });
+    const processed = new Set<string>();
+    const cap = settings.safety.candidateCapPerRun;
+    let candidatesEntered = 0;
+    let consecutiveDetailErrors = 0;
+
+    const persist = async (): Promise<void> => {
+      await repos.saveRun(run);
+      onProgress?.({
+        runId: run.id,
+        phase: run.phase,
+        status: run.status,
+        counters: { ...run.counters },
+      });
+    };
+
+    const recordItem = async (
+      card: JobCard,
+      stage: RunItem['stage'],
+      outcome: RunItem['outcome'],
+      reason: string,
+    ): Promise<void> => {
+      await repos.saveRunItem({
+        id: `${run.id}:${card.jobId}`,
+        runId: run.id,
+        jobId: card.jobId,
+        title: card.title,
+        company: card.company,
+        stage,
+        outcome,
+        reason,
+        createdAt: now(),
+      });
+    };
+
+    const processCard = async (card: JobCard): Promise<boolean> => {
+      if (control.stopped) return false;
+      if (processed.has(card.jobId)) return true;
+      processed.add(card.jobId);
+      run.counters.collected += 1;
+
+      if (card.bossContacted) {
+        const hrKey = hrKeyFor(card);
+        const companyTitleKey = companyTitleKeyFor(card.company, card.title);
+        if (hrKey) {
+          await repos.recordContactedHr({
+            hrKey,
+            company: card.company,
+            hrName: card.hrName,
+            hrId: card.hrId,
+            jobId: card.jobId,
+            companyTitleKey,
+            source: 'boss_observed',
+            contactedAt: now(),
+          });
+          ctx.contactedHrKeys.add(hrKey);
+          addCompanyTitleContact(ctx, companyTitleKey, now());
+        }
+        run.counters.coarseRejected += 1;
+        await recordItem(card, 'coarse', 'rejected', 'BOSS 显示已沟通');
+        await persist();
+        return true;
+      }
+
+      const dedupe = checkDedupe(card, ctx, now());
+      if (dedupe.duplicate) {
+        run.counters.coarseRejected += 1;
+        await recordItem(card, 'coarse', 'rejected', dedupe.reason ?? '重复岗位');
+        await persist();
+        return true;
+      }
+
+      const coarseReason = coarseRejectReason(card, criteria.data);
+      if (coarseReason) {
+        run.counters.coarseRejected += 1;
+        await recordItem(card, 'coarse', 'rejected', coarseReason);
+        await persist();
+        return true;
+      }
+
+      if (candidatesEntered >= cap) return false;
+      candidatesEntered += 1;
+
+      let detail: JobDetail | null = null;
+      let lastDetailError: unknown = null;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const fetched = await adapter.getDetail(card);
+          detail = { ...fetched, jdHash: fetched.jdHash || hashText(fetched.jd) };
+          break;
+        } catch (error) {
+          if (error instanceof RiskControlError) throw error;
+          lastDetailError = error;
+          if (attempt === 0) await sleep(500);
+        }
+      }
+      if (!detail) {
+        consecutiveDetailErrors += 1;
+        run.counters.detailErrors += 1;
+        await recordItem(
+          card,
+          'detail',
+          'error',
+          lastDetailError instanceof Error ? lastDetailError.message : '获取岗位详情失败',
+        );
+        await persist();
+        if (consecutiveDetailErrors >= 3) {
+          throw new Error('连续获取岗位详情失败，已暂停');
+        }
+        return true;
+      }
+      consecutiveDetailErrors = 0;
+
+      const jobRecord: JobRecord = { ...detail, detail, discoveredAt: now() };
+      await repos.upsertJob(jobRecord);
+
+      const outcome = await evaluation.evaluate({
+        profileId: run.profileId,
+        jobId: card.jobId,
+        detail,
+        ability,
+        criteria,
+        sameHrContacted: dedupe.sameHrContacted,
+      });
+
+      if (outcome.status === 'hard_gate_rejected') {
+        run.counters.hardGateRejected += 1;
+        await recordItem(card, 'hard_gate', 'rejected', outcome.reason);
+      } else if (outcome.status === 'ai_error') {
+        run.counters.aiErrors += 1;
+        await recordItem(card, 'ai', 'error', outcome.reason);
+      } else if (outcome.status === 'rejected') {
+        run.counters.aiRejected += 1;
+        await recordItem(card, 'ai', 'rejected', outcome.reason);
+      } else if (outcome.decision.queueTarget === 'manual') {
+        const added = await repos.addManualFollowup({
+          jobId: card.jobId,
+          profileId: run.profileId,
+          evaluationId: outcome.record.id,
+          reason: outcome.reason || '已与该 HR 沟通，需手动跟进',
+        });
+        if (added) {
+          run.counters.manualFollowup += 1;
+          ctx.activeJobIds.add(card.jobId);
+          await recordItem(card, 'manual', 'manual_followup', outcome.reason);
+        } else {
+          run.counters.coarseRejected += 1;
+          await recordItem(card, 'coarse', 'rejected', '已存在需手动跟进记录');
+        }
+      } else {
+        const added = await repos.addQueueItem({
+          jobId: card.jobId,
+          profileId: run.profileId,
+          fromRunId: run.id,
+          evaluationId: outcome.record.id,
+        });
+        if (added) {
+          run.counters.queued += 1;
+          ctx.activeJobIds.add(card.jobId);
+          await recordItem(card, 'queue', 'queued', outcome.reason);
+        } else {
+          run.counters.coarseRejected += 1;
+          await recordItem(card, 'coarse', 'rejected', '已在队列中');
+        }
+      }
+      await persist();
+      return true;
+    };
+
+    if (run.source === 'search' || run.source === 'both') {
+      const queries = buildSearchQueries(criteria.data);
+      for (let index = 0; index < queries.length; index += 1) {
+        if (control.stopped || candidatesEntered >= cap) break;
+        const query = queries[index]!;
+        const cards = await adapter.search(query, Math.max(1, cap - candidatesEntered));
+        for (const card of cards) {
+          if (!(await processCard(card))) break;
+          if (control.stopped || candidatesEntered >= cap) break;
+        }
+        run.checkpoint = { queryIndex: index, keywordIndex: index };
+        await persist();
+      }
+    }
+
+    if (
+      !control.stopped &&
+      candidatesEntered < cap &&
+      (run.source === 'recommend' || run.source === 'both')
+    ) {
+      const cards = await adapter.scanRecommend(Math.max(1, cap - candidatesEntered));
+      for (const card of cards) {
+        if (!(await processCard(card))) break;
+        if (control.stopped || candidatesEntered >= cap) break;
+      }
+    }
+
+    await persist();
+  }
+}
