@@ -1,5 +1,6 @@
 import {
   BACKGROUND_CHANNEL,
+  KEEPALIVE_CHANNEL,
   type BackgroundEnvelope,
   type BackgroundRequest,
   type RpcResult,
@@ -18,6 +19,14 @@ export function registerBackgroundGateway(input: {
   ready: Promise<BackgroundHandler>;
 }): void {
   input.addListener((message, _sender, sendResponse) => {
+    if (
+      message &&
+      typeof message === 'object' &&
+      (message as { channel?: unknown }).channel === KEEPALIVE_CHANNEL
+    ) {
+      sendResponse({ ok: true, data: { alive: true } });
+      return true;
+    }
     if (
       !message ||
       typeof message !== 'object' ||

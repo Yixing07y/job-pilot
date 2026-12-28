@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { registerBackgroundGateway, type RuntimeMessageListener } from '@/background/message-gateway';
-import { BACKGROUND_CHANNEL } from '@/messaging/protocol';
+import { BACKGROUND_CHANNEL, KEEPALIVE_CHANNEL } from '@/messaging/protocol';
 import type { BackgroundHandler } from '@/background/message-gateway';
 
 describe('registerBackgroundGateway', () => {
@@ -61,5 +61,19 @@ describe('registerBackgroundGateway', () => {
     listener?.({ channel: BACKGROUND_CHANNEL, request: { type: 'STOP_RUN' } }, {}, sendResponse);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(sendResponse).toHaveBeenCalledWith({ ok: false, error: 'init failed' });
+  });
+
+  it('answers content-script keepalive immediately without waiting for ready', () => {
+    let listener: RuntimeMessageListener | undefined;
+    registerBackgroundGateway({
+      addListener: (fn) => {
+        listener = fn;
+      },
+      ready: new Promise<BackgroundHandler>(() => undefined),
+    });
+    const sendResponse = vi.fn();
+    const returned = listener?.({ channel: KEEPALIVE_CHANNEL }, {}, sendResponse);
+    expect(returned).toBe(true);
+    expect(sendResponse).toHaveBeenCalledWith({ ok: true, data: { alive: true } });
   });
 });

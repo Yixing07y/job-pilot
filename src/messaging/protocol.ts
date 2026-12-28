@@ -15,6 +15,7 @@ import type {
 
 export const CONTENT_CHANNEL = 'resume-sender:content';
 export const BACKGROUND_CHANNEL = 'resume-sender:background';
+export const KEEPALIVE_CHANNEL = 'resume-sender:keepalive';
 
 export type RpcResult<T> = { ok: true; data: T } | { ok: false; error: string };
 

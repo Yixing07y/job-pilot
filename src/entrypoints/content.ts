@@ -8,6 +8,7 @@ import { detectRiskSignal, extractJobCards } from '@/boss/dom-extract';
 import { SELECTORS } from '@/boss/selectors';
 import {
   CONTENT_CHANNEL,
+  KEEPALIVE_CHANNEL,
   type ContentRequest,
   type RpcResult,
 } from '@/messaging/protocol';
@@ -79,20 +80,13 @@ async function handleRequest(request: ContentRequest): Promise<unknown> {
 export default defineContentScript({
   matches: ['https://www.zhipin.com/*', 'https://*.zhipin.com/*'],
   main() {
-    const connectKeepalive = () => {
-      const port = browser.runtime.connect({ name: 'resume-sender-keepalive' });
-      const timer = window.setInterval(() => {
-        try {
-          port.postMessage('ping');
-        } catch {
-          // The service worker may be restarting; the next message reconnects it.
-        }
-      }, 20000);
-      port.onDisconnect.addListener(() => {
-        window.clearInterval(timer);
-      });
+    const sendKeepalive = () => {
+      void browser.runtime
+        .sendMessage({ channel: KEEPALIVE_CHANNEL })
+        .catch(() => undefined);
     };
-    connectKeepalive();
+    sendKeepalive();
+    window.setInterval(sendKeepalive, 20000);
 
     browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (!message || message.channel !== CONTENT_CHANNEL) return;

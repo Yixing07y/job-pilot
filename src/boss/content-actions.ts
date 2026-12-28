@@ -2,6 +2,7 @@ import type { GreetOutcome, JobCard, JobDetail, JobSource, RiskSignal } from '@/
 import {
   detectGreetSuccess,
   detectRiskSignal,
+  extractDetailCompany,
   extractJobCards,
   extractJobDetail,
   findGreetButton,
@@ -93,7 +94,7 @@ function detailPanelMatchesCard(doc: Document, card: JobCard): boolean {
   const container = doc.querySelector(SELECTORS.detailRoot);
   if (!container) return false;
   const title = normalize(container.querySelector(SELECTORS.detailTitle)?.textContent ?? '').toLowerCase();
-  const company = normalize(container.querySelector(SELECTORS.detailCompany)?.textContent ?? '').toLowerCase();
+  const company = normalize(extractDetailCompany(container)).toLowerCase();
   if (!title || title !== normalize(card.title).toLowerCase()) return false;
   if (card.company && company && company !== normalize(card.company).toLowerCase()) return false;
   return true;

@@ -4,7 +4,37 @@ import type { JobCard, JobDetail, JobSource, RiskSignal } from '@/core/types';
 import { SELECTORS } from './selectors';
 
 function textOf(element: Element | null | undefined): string {
-  return (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  return readableText(element).replace(/\s+/g, ' ').trim();
+}
+
+function normalizeLines(text: string): string {
+  return text
+    .replace(/\r/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function readableText(element: Element | null | undefined): string {
+  if (!element) return '';
+  const htmlElement = element as HTMLElement;
+  if (typeof htmlElement.innerText === 'string' && htmlElement.innerText.trim()) {
+    return normalizeLines(htmlElement.innerText);
+  }
+  const clone = element.cloneNode(true) as Element;
+  clone.querySelectorAll('style, script, [hidden], [aria-hidden="true"]').forEach((node) => node.remove());
+  clone.querySelectorAll<HTMLElement>('[style]').forEach((node) => {
+    const style = (node.getAttribute('style') ?? '').toLowerCase();
+    if (/display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0/.test(style)) node.remove();
+  });
+  return normalizeLines(clone.textContent ?? '');
+}
+
+function salaryTextOf(element: Element | null | undefined): string | undefined {
+  const text = textOf(element);
+  if (!text) return undefined;
+  if (/[\uE000-\uF8FF]/.test(text)) return undefined;
+  return text;
 }
 
 function textsOf(elements: NodeListOf<Element>): string[] {
@@ -44,7 +74,11 @@ export function extractJobCards(root: ParentNode, source: JobSource): JobCard[] 
     const match = href.match(/job_detail\/([^/?#]+)\.html/);
     const jobId = match?.[1];
     if (!jobId || seen.has(jobId)) continue;
-    const title = textOf(element.querySelector(SELECTORS.cardTitle)) || textOf(link);
+    const title =
+      textOf(
+        element.querySelector(SELECTORS.cardTitle) ??
+          element.querySelector(SELECTORS.cardTitleFallback),
+      ) || textOf(link);
     if (!title) continue;
     const tags = textsOf(element.querySelectorAll(SELECTORS.cardTags));
     const activeText = textOf(element.querySelector(SELECTORS.cardHrActive));
@@ -57,7 +91,7 @@ export function extractJobCards(root: ParentNode, source: JobSource): JobCard[] 
       title,
       company: textOf(element.querySelector(SELECTORS.cardCompany)),
       hrName: textOf(element.querySelector(SELECTORS.cardHrName)) || undefined,
-      salaryText: textOf(element.querySelector(SELECTORS.cardSalary)) || undefined,
+      salaryText: salaryTextOf(element.querySelector(SELECTORS.cardSalary)),
       city: textOf(element.querySelector(SELECTORS.cardArea)) || undefined,
       experienceText: pickExperience(tags),
       educationText: pickEducation(tags),
@@ -74,28 +108,53 @@ export function extractJobCards(root: ParentNode, source: JobSource): JobCard[] 
   return cards;
 }
 
+export function extractDetailCompany(root: ParentNode, fallback = ''): string {
+  const element = root.querySelector(SELECTORS.detailCompany);
+  if (!element) return fallback;
+  const firstLine = readableText(element).split('\n')[0] ?? '';
+  const name = firstLine.split('·')[0]?.trim() ?? '';
+  return name || fallback;
+}
+
+export function extractDetailHrName(root: ParentNode): string | undefined {
+  const element = root.querySelector(SELECTORS.detailHrName);
+  if (!element) return undefined;
+  const firstLine = readableText(element).split('\n')[0] ?? '';
+  const name = firstLine.replace(/\s*在线\s*$/, '').trim();
+  return name || undefined;
+}
+
 export function extractJobDetail(root: ParentNode, card: JobCard, now: number): JobDetail | null {
   const container = root.querySelector(SELECTORS.detailRoot);
   if (!container) return null;
-  const jd = textOf(container.querySelector(SELECTORS.detailJd)) || textOf(root.querySelector(SELECTORS.detailJd));
+  const jd =
+    readableText(container.querySelector(SELECTORS.detailJd)) ||
+    readableText(root.querySelector(SELECTORS.detailJd));
   if (!jd) return null;
   const tags = textsOf(container.querySelectorAll(SELECTORS.detailTags));
   const activeText = textOf(container.querySelector(SELECTORS.detailHrActive)) || card.activeText;
+  const greetButton = container.querySelector(SELECTORS.greetButton);
+  const greetText = textOf(greetButton);
+  const detailSalary = salaryTextOf(container.querySelector(SELECTORS.detailSalary));
   return {
     ...card,
-    title: textOf(container.querySelector(SELECTORS.detailTitle)) || card.title,
-    company: textOf(container.querySelector(SELECTORS.detailCompany)) || card.company,
-    salaryText: textOf(container.querySelector(SELECTORS.detailSalary)) || card.salaryText,
-    city: textOf(container.querySelector(SELECTORS.detailArea)) || card.city,
-    location: textOf(container.querySelector(SELECTORS.detailArea)) || card.city,
+    title:
+      textOf(
+        container.querySelector(SELECTORS.detailTitle) ??
+          container.querySelector(SELECTORS.detailTitleFallback),
+      ) || card.title,
+    company: extractDetailCompany(container, card.company),
+    salaryText: detailSalary ?? card.salaryText,
+    city: textOf(container.querySelector(SELECTORS.detailCity)) || card.city,
+    location: readableText(container.querySelector(SELECTORS.detailAddress)) || card.city,
     experienceText: pickExperience(tags) ?? card.experienceText,
     educationText: pickEducation(tags) ?? card.educationText,
     jobType: pickJobType(tags) ?? card.jobType ?? null,
     activeText: activeText || undefined,
     hrActiveDays: parseActiveDays(activeText) ?? card.hrActiveDays ?? null,
-    hrName: textOf(container.querySelector(SELECTORS.detailHrName)) || card.hrName,
+    hrName: extractDetailHrName(container) || card.hrName,
     tags: tags.length > 0 ? tags : card.tags,
-    bossContacted: card.bossContacted || /继续沟通|已沟通/.test(rootText(root)),
+    bossContacted: card.bossContacted || /继续沟通|已沟通/.test(greetText),
     jd,
     jdHash: hashText(jd),
     fetchedAt: now,

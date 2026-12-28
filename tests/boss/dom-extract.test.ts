@@ -80,4 +80,36 @@ describe('BOSS DOM extraction', () => {
     if (button) button.textContent = '继续沟通';
     expect(detectGreetSuccess(doc, 'job-1')).toMatchObject({ success: true });
   });
+
+  it('extracts the real BOSS list structure with company/location and sanitized salary', () => {
+    const doc = fixture('real-search.html');
+    const cards = extractJobCards(doc, 'search');
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({
+      jobId: 'real-job-1',
+      title: 'Java 后端开发工程师',
+      company: '示例公司',
+      city: '北京·朝阳区·望京',
+      experienceText: '3-5年',
+      educationText: '本科',
+      salaryText: undefined,
+      hrName: undefined,
+      hrActiveDays: null,
+    });
+  });
+
+  it('extracts the real BOSS detail structure including clean JD, company, HR and online status', () => {
+    const doc = fixture('real-detail.html');
+    const card = extractJobCards(fixture('real-search.html'), 'search')[0]!;
+    const detail = extractJobDetail(doc, card, 1);
+    expect(detail).not.toBeNull();
+    expect(detail?.company).toBe('示例公司');
+    expect(detail?.hrName).toBe('王女士');
+    expect(detail?.hrActiveDays).toBe(0);
+    expect(detail?.city).toBe('北京');
+    expect(detail?.jd).toContain('负责 Java 后端服务开发');
+    expect(detail?.jd).toContain('3-5年经验');
+    expect(detail?.jd).not.toContain('BOSS直聘');
+    expect(detail?.jd).not.toContain('.noise');
+  });
 });

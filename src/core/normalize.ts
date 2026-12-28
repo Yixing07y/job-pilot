@@ -26,7 +26,7 @@ export function normalizeExpLabel(input: string | undefined | null): string {
 
 export function parseActiveDays(text: string | undefined | null): number | null {
   const value = text ?? '';
-  if (/今日|今天|刚刚/.test(value)) return 0;
+  if (/在线|今日|今天|刚刚/.test(value)) return 0;
   if (/昨日|昨天/.test(value)) return 1;
   if (/本周|3日内|三日内/.test(value)) return 3;
   if (/本月|近期/.test(value)) return 15;

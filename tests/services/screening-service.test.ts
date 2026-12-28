@@ -302,6 +302,78 @@ describe('ScreeningService', () => {
     expect(await repos.listQueueItems()).toEqual([]);
   });
 
+  it('detects contacted HR from detail-only HR info and routes to manual follow-up', async () => {
+    const { repos, ability, criteria } = await setupRepos();
+    await repos.recordContactedHr({
+      hrKey: 'hr:乙公司:李四',
+      company: '乙公司',
+      hrName: '李四',
+      jobId: 'old-job',
+      companyTitleKey: '乙公司::产品经理',
+      source: 'plugin',
+      contactedAt: 1,
+    });
+    const card = makeCard('job-realhr', {
+      title: 'Java 后端工程师',
+      company: '乙公司',
+      hrId: undefined,
+      hrName: undefined,
+    });
+    const detail = makeDetail(card, {
+      title: 'Java 后端工程师',
+      company: '乙公司',
+      hrId: undefined,
+      hrName: '李四',
+    });
+    const adapter = new FakeAdapter([card], { 'job-realhr': detail });
+    const { ai } = makeAi([passEval(90)]);
+    const run = makeRun(ability, criteria);
+    const service = new ScreeningService({
+      adapter,
+      evaluation: new EvaluationService({ ai, store: repos, now: () => now }),
+      repos,
+      now: () => now,
+      sleep: async () => undefined,
+    });
+    await service.run(run, ability, criteria, DEFAULT_SETTINGS);
+    expect((await repos.listQueueItems()).map((item) => item.jobId)).not.toContain('job-realhr');
+    expect((await repos.listManualFollowups(DEFAULT_PROFILE_ID)).map((item) => item.jobId)).toContain(
+      'job-realhr',
+    );
+  });
+
+  it('rejects a job when the detail panel shows it is already contacted and records the HR', async () => {
+    const { repos, ability, criteria } = await setupRepos();
+    const card = makeCard('job-detail-contacted', {
+      title: 'Java 后端工程师',
+      company: '乙公司',
+      hrId: undefined,
+      hrName: undefined,
+    });
+    const detail = makeDetail(card, {
+      title: 'Java 后端工程师',
+      company: '乙公司',
+      hrId: undefined,
+      hrName: '李四',
+      bossContacted: true,
+    });
+    const adapter = new FakeAdapter([card], { 'job-detail-contacted': detail });
+    const { ai, completeJson } = makeAi([]);
+    const run = makeRun(ability, criteria);
+    const service = new ScreeningService({
+      adapter,
+      evaluation: new EvaluationService({ ai, store: repos, now: () => now }),
+      repos,
+      now: () => now,
+      sleep: async () => undefined,
+    });
+    await service.run(run, ability, criteria, DEFAULT_SETTINGS);
+    expect(completeJson).not.toHaveBeenCalled();
+    expect(await repos.listQueueItems()).toEqual([]);
+    expect(run.counters.coarseRejected).toBe(1);
+    expect(await repos.hasContactedHr('hr:乙公司:李四')).toBe(true);
+  });
+
   it('propagates risk-control errors from the adapter', async () => {
     const { repos, ability, criteria } = await setupRepos();
     const adapter = new FakeAdapter([], {}, true);

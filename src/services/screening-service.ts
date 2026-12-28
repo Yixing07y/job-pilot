@@ -159,16 +159,42 @@ export class ScreeningService {
       }
       consecutiveDetailErrors = 0;
 
+      if (detail.bossContacted) {
+        const hrKey = hrKeyFor(detail);
+        const companyTitleKey = companyTitleKeyFor(detail.company, detail.title);
+        if (hrKey) {
+          await repos.recordContactedHr({
+            hrKey,
+            company: detail.company,
+            hrName: detail.hrName,
+            hrId: detail.hrId,
+            jobId: detail.jobId,
+            companyTitleKey,
+            source: 'boss_observed',
+            contactedAt: now(),
+          });
+          ctx.contactedHrKeys.add(hrKey);
+          addCompanyTitleContact(ctx, companyTitleKey, now());
+        }
+        run.counters.coarseRejected += 1;
+        await recordItem(card, 'coarse', 'rejected', 'BOSS 显示已沟通');
+        await persist();
+        return true;
+      }
+
       const jobRecord: JobRecord = { ...detail, detail, discoveredAt: now() };
       await repos.upsertJob(jobRecord);
 
+      const detailHrKey = hrKeyFor(detail);
+      const sameHrContacted =
+        dedupe.sameHrContacted || (detailHrKey ? ctx.contactedHrKeys.has(detailHrKey) : false);
       const outcome = await evaluation.evaluate({
         profileId: run.profileId,
         jobId: card.jobId,
         detail,
         ability,
         criteria,
-        sameHrContacted: dedupe.sameHrContacted,
+        sameHrContacted,
       });
 
       if (outcome.status === 'hard_gate_rejected') {
