@@ -67,10 +67,10 @@ export function parseEducationRequired(
   const normalized = raw.replace(/\s/g, '');
   for (const label of ['博士', '硕士', '本科', '大专']) {
     if (raw.length <= 20 && normalized.includes(label)) {
-      return { label, rank: EDUCATION_RANK[label] };
+      return { label, rank: EDUCATION_RANK[label] ?? -1 };
     }
     if (new RegExp(`${label}(?:及以上|以上)`).test(normalized)) {
-      return { label, rank: EDUCATION_RANK[label] };
+      return { label, rank: EDUCATION_RANK[label] ?? -1 };
     }
   }
   return null;
