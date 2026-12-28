@@ -37,7 +37,7 @@ function selectTab(key: TabKey): void {
       <div class="brand">
         <span class="brand-mark">求</span>
         <span>
-          <span class="brand-title">求职筛选助手</span>
+          <span class="brand-title">JobPilot 求职助手</span>
           <span class="brand-sub" style="display: block">BOSS 直聘智能筛选与投递</span>
         </span>
       </div>

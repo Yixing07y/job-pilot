@@ -75,7 +75,7 @@ export interface AppDB extends DBSchema {
   activity_logs: { key: string; value: ActivityLog };
 }
 
-export async function openAppDb(name = 'resume-sender'): Promise<IDBPDatabase<AppDB>> {
+export async function openAppDb(name = 'job-pilot'): Promise<IDBPDatabase<AppDB>> {
   return openDB<AppDB>(name, 2, {
     upgrade(db, oldVersion) {
       if (oldVersion < 1) {
@@ -120,6 +120,6 @@ export async function openAppDb(name = 'resume-sender'): Promise<IDBPDatabase<Ap
   });
 }
 
-export async function deleteAppDb(name = 'resume-sender'): Promise<void> {
+export async function deleteAppDb(name = 'job-pilot'): Promise<void> {
   await deleteDB(name);
 }

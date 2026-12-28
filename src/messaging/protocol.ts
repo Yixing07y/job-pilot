@@ -13,9 +13,9 @@ import type {
   SafetySettings,
 } from '@/core/types';
 
-export const CONTENT_CHANNEL = 'resume-sender:content';
-export const BACKGROUND_CHANNEL = 'resume-sender:background';
-export const KEEPALIVE_CHANNEL = 'resume-sender:keepalive';
+export const CONTENT_CHANNEL = 'job-pilot:content';
+export const BACKGROUND_CHANNEL = 'job-pilot:background';
+export const KEEPALIVE_CHANNEL = 'job-pilot:keepalive';
 
 export type RpcResult<T> = { ok: true; data: T } | { ok: false; error: string };
 

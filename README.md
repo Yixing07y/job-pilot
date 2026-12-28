@@ -1,11 +1,11 @@
-# 求职筛选助手
+# JobPilot 求职助手
 
-[![CI](https://github.com/Yixing07y/resume-sender/actions/workflows/ci.yml/badge.svg)](https://github.com/Yixing07y/resume-sender/actions/workflows/ci.yml)
+[![CI](https://github.com/Yixing07y/job-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Yixing07y/job-pilot/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
 本地优先的 Chrome / Edge Manifest V3 扩展：根据简历与自定义求职条件，在 BOSS 直聘网页端筛选岗位，经过硬门槛与 AI 语义复筛后进入待投队列，并按安全限额受控地自动打招呼。
 
-> 项目名称是 `resume-sender`，当前实现的是**受控投递 / 自动打招呼**，不会自动发送附件，也不会自动聊天。
+> 项目名称是 `job-pilot`，当前实现的是**受控投递 / 自动打招呼**，不会自动发送附件，也不会自动聊天。
 
 ## 功能特性
 
@@ -61,8 +61,8 @@
 ### 1. 获取代码并安装依赖
 
 ```bash
-git clone https://github.com/Yixing07y/resume-sender.git
-cd resume-sender
+git clone https://github.com/Yixing07y/job-pilot.git
+cd job-pilot
 pnpm install
 ```
 
@@ -99,7 +99,7 @@ pnpm run build:edge
 3. 点击 **加载解压缩的扩展**
 4. 选择项目下的 `.output/edge-mv3` 目录
 
-加载成功后，浏览器工具栏会出现“求职筛选助手”图标。点击图标即可打开 Popup，点击“打开面板”进入 Dashboard。
+加载成功后，浏览器工具栏会出现“JobPilot 求职助手”图标。点击图标即可打开 Popup，点击“打开面板”进入 Dashboard。
 
 ## 开发
 

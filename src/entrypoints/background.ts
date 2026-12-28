@@ -51,7 +51,7 @@ async function setup(): Promise<BackgroundHandler> {
 export default defineBackground(() => {
   const ready = setup();
   ready.catch((error: unknown) => {
-    console.error('resume-sender background init failed', error);
+    console.error('job-pilot background init failed', error);
   });
   registerBackgroundGateway({
     addListener: (listener) => {

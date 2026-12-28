@@ -168,7 +168,7 @@ onUnmounted(() => {
       <div class="row" style="justify-content: flex-start; gap: 9px">
         <span class="brand-mark" style="width: 32px; height: 32px; font-size: 14px">求</span>
         <div>
-          <h1 class="popup-title">求职筛选助手</h1>
+          <h1 class="popup-title">JobPilot 求职助手</h1>
           <div class="popup-subtitle">BOSS 直聘 · 智能筛选与受控投递</div>
         </div>
       </div>
