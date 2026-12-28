@@ -1,0 +1,159 @@
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { greetJobInPage, openDetailInPage, scanCurrentList } from '@/boss/content-actions';
+import type { JobCard, JobDetail } from '@/core/types';
+
+function fixture(name: string): Document {
+  const path = join(process.cwd(), 'tests/fixtures/boss', name);
+  return new DOMParser().parseFromString(readFileSync(path, 'utf8'), 'text/html');
+}
+
+function card(): JobCard {
+  return {
+    jobId: 'job-1',
+    title: 'Java 后端开发工程师',
+    company: '甲公司',
+    hrName: '张三',
+    url: 'https://www.zhipin.com/job_detail/job-1.html',
+    source: 'search',
+    tags: ['1-3年', '本科', '全职'],
+  };
+}
+
+function detail(): JobDetail {
+  return {
+    ...card(),
+    jd: '负责 Java 后端开发',
+    jdHash: 'hash',
+    fetchedAt: 1,
+    url: 'https://www.zhipin.com/job_detail/job-1.html',
+  };
+}
+
+describe('content actions', () => {
+  it('scans list cards with scrolling until no new cards appear', async () => {
+    const doc = fixture('search.html');
+    const result = await scanCurrentList(doc, 'search', {
+      maxCandidates: 10,
+      wait: async () => undefined,
+      scrollToBottom: () => undefined,
+      maxNoNewRounds: 2,
+    });
+    expect(result.jobs.map((job) => job.jobId)).toEqual(['job-1', 'job-2']);
+    expect(result.reachedEnd).toBe(true);
+    expect(result.risk).toBeNull();
+  });
+
+  it('stops at maxCandidates', async () => {
+    const doc = fixture('search.html');
+    const result = await scanCurrentList(doc, 'search', {
+      maxCandidates: 1,
+      wait: async () => undefined,
+      scrollToBottom: () => undefined,
+    });
+    expect(result.jobs).toHaveLength(1);
+    expect(result.reachedEnd).toBe(false);
+  });
+
+  it('returns risk signal and partial results immediately', async () => {
+    const doc = fixture('risk.html');
+    const result = await scanCurrentList(doc, 'search', {
+      maxCandidates: 10,
+      wait: async () => undefined,
+      scrollToBottom: () => undefined,
+    });
+    expect(result.risk?.code).toBe('captcha');
+    expect(result.jobs).toEqual([]);
+  });
+
+  it('returns already-open matching detail without clicking', async () => {
+    const doc = fixture('detail.html');
+    const result = await openDetailInPage(doc, card(), {
+      now: () => 100,
+      wait: async () => undefined,
+    });
+    expect(result.detail?.jd).toContain('Spring Boot');
+    expect(result.risk).toBeNull();
+  });
+
+  it('clicks a job card and waits for detail content', async () => {
+    const doc = new DOMParser().parseFromString(
+      `<div id="wrap">
+        <a class="job-card-wrapper" href="/job_detail/job-1.html"><span class="job-name">Java 后端开发工程师</span></a>
+        <div class="detail-slot"></div>
+      </div>`,
+      'text/html',
+    );
+    const link = doc.querySelector('.job-card-wrapper');
+    link?.addEventListener('click', () => {
+      const slot = doc.querySelector('.detail-slot');
+      if (slot) {
+        slot.innerHTML = `<div class="job-detail-box">
+          <span class="job-name">Java 后端开发工程师</span>
+          <div class="job-sec-text">负责 Java 后端服务开发。</div>
+        </div>`;
+      }
+    });
+    let clock = 0;
+    const result = await openDetailInPage(doc, card(), {
+      now: () => clock,
+      wait: async () => {
+        clock += 1;
+      },
+      timeoutMs: 5,
+      pollMs: 1,
+    });
+    expect(result.detail?.jd).toBe('负责 Java 后端服务开发。');
+  });
+
+  it('greets successfully when button changes to 继续沟通', async () => {
+    const doc = fixture('detail.html');
+    const button = doc.querySelector('.op-btn-chat');
+    button?.addEventListener('click', () => {
+      if (button) button.textContent = '继续沟通';
+    });
+    let clock = 0;
+    const outcome = await greetJobInPage(doc, detail(), {
+      now: () => clock,
+      wait: async () => {
+        clock += 1;
+      },
+      timeoutMs: 5,
+      pollMs: 1,
+    });
+    expect(outcome.result.status).toBe('applied');
+    expect(outcome.risk).toBeNull();
+  });
+
+  it('returns failed for already contacted or missing button, and unknown when unconfirmed', async () => {
+    const already = fixture('detail.html');
+    const button = already.querySelector('.op-btn-chat');
+    if (button) button.textContent = '继续沟通';
+    const alreadyOutcome = await greetJobInPage(already, detail(), {
+      now: () => 0,
+      wait: async () => undefined,
+    });
+    expect(alreadyOutcome.result).toMatchObject({ status: 'failed', errorCode: 'ALREADY_CONTACTED' });
+
+    const missing = new DOMParser().parseFromString('<div id="wrap"></div>', 'text/html');
+    const missingOutcome = await greetJobInPage(missing, detail(), {
+      now: () => 0,
+      wait: async () => undefined,
+    });
+    expect(missingOutcome.result).toMatchObject({ status: 'failed', errorCode: 'BUTTON_NOT_FOUND' });
+
+    const uncertain = fixture('detail.html');
+    let clock = 0;
+    const uncertainOutcome = await greetJobInPage(uncertain, detail(), {
+      now: () => clock,
+      wait: async () => {
+        clock += 1;
+      },
+      timeoutMs: 3,
+      pollMs: 1,
+    });
+    expect(uncertainOutcome.result).toMatchObject({ status: 'unknown', errorCode: 'UNCERTAIN' });
+  });
+});
