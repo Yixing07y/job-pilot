@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { DEFAULT_PROFILE_ID } from '@/core/constants';
 import type {
   EvaluationRecord,
@@ -9,8 +9,10 @@ import type {
   QueueStatus,
 } from '@/core/types';
 import { backgroundApi } from '@/ui/background-client';
+import type { RunStatusView } from '@/messaging/protocol';
 import {
   QUEUE_STATUS_LABELS,
+  deliverQueueConfirmationText,
   formatDateTime,
   shortText,
 } from '@/ui/format';
@@ -41,6 +43,9 @@ const activeFilter = ref<QueueFilter>('all');
 const loading = ref(false);
 const error = ref('');
 const message = ref('');
+const runStatus = ref<RunStatusView | null>(null);
+const startingQueue = ref(false);
+let pollTimer: number | undefined;
 
 const counts = computed(() => ({
   all: rows.value.length,
@@ -62,6 +67,10 @@ const visibleRows = computed(() =>
   activeFilter.value === 'all'
     ? rows.value
     : rows.value.filter((row) => row.item.status === activeFilter.value),
+);
+
+const runActive = computed(() =>
+  Boolean(runStatus.value?.starting || runStatus.value?.activeRun?.status === 'running'),
 );
 
 function errorMessage(reason: unknown): string {
@@ -111,6 +120,48 @@ async function load(): Promise<void> {
     error.value = errorMessage(reason);
   } finally {
     loading.value = false;
+  }
+}
+
+async function refreshRunStatus(): Promise<void> {
+  try {
+    const wasRunning = runActive.value;
+    runStatus.value = await backgroundApi.getRunStatus();
+    if (wasRunning && !runActive.value) {
+      await load();
+    }
+  } catch {
+    // Keep the current queue view if status refresh fails.
+  }
+}
+
+async function deliverQueueOnly(): Promise<void> {
+  if (runActive.value || counts.value.pending === 0) return;
+  const repos = await getRepos();
+  const settings = await backgroundApi.getSettings();
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+  const deliveredToday = await repos.countDeliveredSince(startOfDay.getTime());
+  const confirmed = window.confirm(
+    deliverQueueConfirmationText({
+      pendingCount: counts.value.pending,
+      perRunCap: settings.safety.perRunCap,
+      dailyCap: settings.safety.dailyCap,
+      deliveredToday,
+    }),
+  );
+  if (!confirmed) return;
+  error.value = '';
+  message.value = '';
+  startingQueue.value = true;
+  try {
+    await backgroundApi.startRun('apply', 'none');
+    message.value = '已开始投递待投队列，队列清空后会自动停止';
+    await refreshRunStatus();
+  } catch (reason) {
+    error.value = errorMessage(reason);
+  } finally {
+    startingQueue.value = false;
   }
 }
 
@@ -202,6 +253,12 @@ function openJob(job: JobRecord | null): void {
 
 onMounted(() => {
   void load();
+  void refreshRunStatus();
+  pollTimer = window.setInterval(() => void refreshRunStatus(), 2000);
+});
+
+onUnmounted(() => {
+  if (pollTimer) window.clearInterval(pollTimer);
 });
 </script>
 
@@ -213,6 +270,13 @@ onMounted(() => {
         <p class="page-subtitle">查看待投、已投递、结果未知与失败的岗位，并处理手动跟进。</p>
       </div>
       <div class="page-actions">
+        <button
+          class="btn btn-primary"
+          :disabled="runActive || startingQueue || counts.pending === 0"
+          @click="deliverQueueOnly"
+        >
+          {{ startingQueue ? '启动中…' : '一键投递待投队列' }}
+        </button>
         <button class="btn" :disabled="loading" @click="load">刷新</button>
       </div>
     </div>

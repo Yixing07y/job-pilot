@@ -60,4 +60,19 @@ describe('SafetyController', () => {
     await controller.waitBeforeNext();
     expect(sleep).toHaveBeenNthCalledWith(3, 150);
   });
+
+  it('ends the between-delivery wait immediately when the run is aborted', async () => {
+    const abort = new AbortController();
+    const neverResolve = vi.fn(() => new Promise<void>(() => undefined));
+    const controller = new SafetyController(
+      { ...DEFAULT_SETTINGS.safety, dailyCap: 3, perRunCap: 2 },
+      { now: () => 0, sleep: neverResolve, random: () => 0.5, signal: abort.signal },
+      0,
+    );
+    controller.recordResult('applied');
+    const waiting = controller.waitBeforeNext();
+    abort.abort();
+    await waiting;
+    expect(neverResolve).toHaveBeenCalledTimes(1);
+  });
 });

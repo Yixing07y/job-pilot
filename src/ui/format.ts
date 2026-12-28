@@ -52,6 +52,19 @@ export const OUTCOME_LABELS: Record<string, string> = {
   error: '错误',
 };
 
+export function runItemOutcomeLabel(item: { stage: string; outcome: string }): string {
+  if (item.outcome === 'rejected') {
+    if (item.stage === 'coarse') return '粗筛过滤';
+    if (item.stage === 'detail') return '详情过滤';
+    if (item.stage === 'hard_gate') return '硬门槛过滤';
+    if (item.stage === 'ai') return 'AI 复筛过滤';
+    return '过滤';
+  }
+  if (item.outcome === 'error') return '处理异常';
+  if (item.outcome === 'manual_followup') return '需手动跟进';
+  return OUTCOME_LABELS[item.outcome] ?? item.outcome;
+}
+
 export const LOG_LEVEL_LABELS: Record<string, string> = {
   info: '信息',
   success: '成功',

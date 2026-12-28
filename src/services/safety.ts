@@ -4,6 +4,7 @@ export interface SafetyDeps {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
   random: () => number;
+  signal?: AbortSignal;
 }
 
 export class SafetyController {
@@ -29,13 +30,32 @@ export class SafetyController {
   async waitBeforeNext(): Promise<void> {
     if (this.deliveredInRun === 0) return;
     if (this.settings.batchSize > 0 && this.deliveredInBatch >= this.settings.batchSize) {
-      await this.deps.sleep(
+      await this.abortableSleep(
         this.randomRange(this.settings.batchRestMinMs, this.settings.batchRestMaxMs),
       );
       this.deliveredInBatch = 0;
       return;
     }
-    await this.deps.sleep(this.randomRange(this.settings.minIntervalMs, this.settings.maxIntervalMs));
+    await this.abortableSleep(
+      this.randomRange(this.settings.minIntervalMs, this.settings.maxIntervalMs),
+    );
+  }
+
+  private async abortableSleep(ms: number): Promise<void> {
+    const signal = this.deps.signal;
+    if (!signal) {
+      await this.deps.sleep(ms);
+      return;
+    }
+    if (signal.aborted) return;
+    await new Promise<void>((resolve) => {
+      const onAbort = () => resolve();
+      signal.addEventListener('abort', onAbort, { once: true });
+      void this.deps.sleep(ms).finally(() => {
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      });
+    });
   }
 
   recordResult(result: GreetResult['status']): void {

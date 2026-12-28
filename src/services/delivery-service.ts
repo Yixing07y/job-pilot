@@ -63,7 +63,12 @@ class DeliverySessionImpl implements DeliverySession {
       );
       this.safety = new SafetyController(
         this.settings.safety,
-        { now: this.deps.now, sleep: this.deps.sleep, random: this.deps.random },
+        {
+          now: this.deps.now,
+          sleep: this.deps.sleep,
+          random: this.deps.random,
+          signal: this.control.signal,
+        },
         deliveredToday,
       );
     }
@@ -143,6 +148,7 @@ class DeliverySessionImpl implements DeliverySession {
         criteria: this.criteria,
         sameHrContacted,
       });
+      if (this.control.stopped) return false;
       if (outcome.status !== 'pass') {
         await repos.updateQueueItemStatus(item.id, 'failed');
         this.run.counters.failed += 1;

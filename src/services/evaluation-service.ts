@@ -1,5 +1,5 @@
 import { PROMPT_VERSION } from '@/core/constants';
-import type { AiClient } from '@/core/ai-client';
+import { AiAbortedError, type AiClient } from '@/core/ai-client';
 import { aiEvaluationSchema } from '@/core/ai-schemas';
 import { decideEvaluation } from '@/core/decision';
 import { evaluateHardGates } from '@/core/hard-gates';
@@ -132,6 +132,7 @@ export class EvaluationService {
         reason: decision.reasons.join('；'),
       };
     } catch (error) {
+      if (error instanceof AiAbortedError) throw error;
       const message = error instanceof Error ? error.message : String(error);
       const decision: EvaluationDecision = {
         outcome: 'reject',

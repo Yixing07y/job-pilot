@@ -22,7 +22,8 @@ async function setup(): Promise<BackgroundHandler> {
   await repos.ensureDefaultProfile();
   const settingsStore = chromeLocalStore();
   const adapter = new BossTabAdapter(createChromeTabApi());
-  const createAiClient = (config: AiConfig) => new OpenAiCompatibleClient(config);
+  const createAiClient = (config: AiConfig, signal?: AbortSignal) =>
+    new OpenAiCompatibleClient(config, undefined, signal);
   const runService = new RunService({
     adapter,
     createAiClient,

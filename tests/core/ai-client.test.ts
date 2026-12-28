@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { AiHttpError, OpenAiCompatibleClient } from '@/core/ai-client';
+import { AiAbortedError, AiHttpError, OpenAiCompatibleClient } from '@/core/ai-client';
 import type { AiConfig } from '@/core/types';
 
 const config: AiConfig = {
@@ -60,6 +60,27 @@ describe('OpenAiCompatibleClient', () => {
     const fetchImpl = vi.fn(async () => response('{"ok":true}'));
     const client = new OpenAiCompatibleClient(config, fetchImpl as unknown as typeof fetch);
     await client.testConnection();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('aborts an in-flight request when the run is stopped and does not retry', async () => {
+    const abort = new AbortController();
+    const fetchImpl = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        }),
+    );
+    const client = new OpenAiCompatibleClient(
+      config,
+      fetchImpl as unknown as typeof fetch,
+      abort.signal,
+    );
+    const pending = client.completeJson(z.object({ ok: z.literal(true) }), []);
+    abort.abort();
+    await expect(pending).rejects.toBeInstanceOf(AiAbortedError);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });

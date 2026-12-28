@@ -2,7 +2,6 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import type { ApplicationAttempt, JobRecord, RunItem, RunRecord } from '@/core/types';
 import {
-  OUTCOME_LABELS,
   QUEUE_STATUS_LABELS,
   RUN_MODE_LABELS,
   RUN_PHASE_LABELS,
@@ -12,6 +11,7 @@ import {
   formatDateTime,
   formatDuration,
   rejectedCount,
+  runItemOutcomeLabel,
 } from '@/ui/format';
 import { getRepos } from '@/ui/repos';
 
@@ -267,7 +267,7 @@ onMounted(() => {
                   <td>{{ STAGE_LABELS[item.stage] ?? item.stage }}</td>
                   <td>
                     <span :class="['pill', outcomeClass(item.outcome)]">
-                      {{ OUTCOME_LABELS[item.outcome] ?? item.outcome }}
+                      {{ runItemOutcomeLabel(item) }}
                     </span>
                   </td>
                   <td>{{ item.reason }}</td>

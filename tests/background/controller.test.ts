@@ -83,7 +83,7 @@ describe('BackgroundController', () => {
   it('starts, reports status, stops through control and finishes', async () => {
     const repos = await setupRepos();
     const run = makeRun('run-1', 'running');
-    let controlRef: { stopped: boolean } | undefined;
+    let controlRef: { stopped: boolean; signal?: AbortSignal } | undefined;
     let resolveRun: (value: RunRecord) => void = () => undefined;
     const runService: RunStarter = {
       start: vi.fn((_input, control, onCreated) => {
@@ -103,6 +103,7 @@ describe('BackgroundController', () => {
     await expect(controller.startRun('screen', 'search')).rejects.toThrow('已有任务正在运行');
     expect(controller.stopRun()).toEqual({ stopping: true });
     expect(controlRef?.stopped).toBe(true);
+    expect(controlRef?.signal?.aborted).toBe(true);
 
     resolveRun({ ...run, status: 'completed' });
     await new Promise((resolve) => setTimeout(resolve, 0));

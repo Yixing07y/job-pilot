@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AiClient } from '@/core/ai-client';
+import { AiAbortedError, type AiClient } from '@/core/ai-client';
 import { RiskControlError, type BossAdapter } from '@/boss/adapter';
 import { DEFAULT_PROFILE_ID } from '@/core/constants';
 import {
@@ -261,6 +261,39 @@ describe('RunService', () => {
     expect(
       (await repos.listLogs()).some((log) => log.message.includes('待投队列已清空')),
     ).toBe(true);
+  });
+
+  it('ends as stopped when aborted while waiting for AI evaluation', async () => {
+    const { repos, settingsStore } = await setup();
+    const abort = new AbortController();
+    const control = { stopped: false, signal: abort.signal };
+    let markStarted: (() => void) | undefined;
+    const aiStarted = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    const ai: AiClient = {
+      completeJson: vi.fn(
+        () =>
+          new Promise<AiEvaluation>((_resolve, reject) => {
+            markStarted?.();
+            abort.signal.addEventListener('abort', () => reject(new AiAbortedError()));
+          }),
+      ) as unknown as AiClient['completeJson'],
+      testConnection: vi.fn(async () => undefined),
+    };
+    const runPromise = makeService(
+      repos,
+      settingsStore,
+      new FakeAdapter(),
+      ai,
+    ).start({ mode: 'screen', source: 'search' }, control);
+    await aiStarted;
+    control.stopped = true;
+    abort.abort();
+    const run = await runPromise;
+    expect(run.status).toBe('stopped');
+    expect(run.phase).toBe('stopped');
+    expect(run.error).toBeNull();
   });
 
   it('delivers a newly passed job immediately before screening the next card', async () => {

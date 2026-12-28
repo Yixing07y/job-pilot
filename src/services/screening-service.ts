@@ -173,6 +173,7 @@ export class ScreeningService {
         return true;
       }
       consecutiveDetailErrors = 0;
+      if (control.stopped) return false;
 
       if (detail.bossContacted) {
         const hrKey = hrKeyFor(detail);
@@ -211,6 +212,7 @@ export class ScreeningService {
         criteria,
         sameHrContacted,
       });
+      if (control.stopped) return false;
       let queuedItemId: string | null = null;
 
       if (outcome.status === 'hard_gate_rejected') {

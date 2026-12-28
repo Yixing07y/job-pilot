@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { browser } from 'wxt/browser';
 import { DEFAULT_PROFILE_ID } from '@/core/constants';
-import type { RunSource } from '@/core/types';
+import type { RunItem, RunSource } from '@/core/types';
 import type { RunStatusView } from '@/messaging/protocol';
 import { backgroundApi } from '@/ui/background-client';
 import {
@@ -14,6 +14,8 @@ import {
   RUN_SOURCE_LABELS,
   RUN_STATUS_LABELS,
   rejectedCount,
+  runItemOutcomeLabel,
+  shortText,
 } from '@/ui/format';
 import { getRepos } from '@/ui/repos';
 
@@ -24,6 +26,8 @@ const pendingCount = ref(0);
 const perRunCap = ref(0);
 const dailyCap = ref(0);
 const deliveredToday = ref(0);
+const recentItems = ref<RunItem[]>([]);
+const recentTotal = ref(0);
 const ready = ref({ profile: false, criteria: false, model: false });
 let timer: number | undefined;
 
@@ -46,6 +50,13 @@ function runStatusClass(statusValue: string | undefined): string {
   return 'pill-bad';
 }
 
+function outcomePill(item: RunItem): string {
+  if (item.outcome === 'error' || item.outcome === 'failed') return 'pill-bad';
+  if (item.outcome === 'unknown' || item.outcome === 'manual_followup') return 'pill-warn';
+  if (item.outcome === 'rejected') return 'pill-muted';
+  return 'pill-ok';
+}
+
 async function refresh(): Promise<void> {
   try {
     const [runStatus, settings, repos] = await Promise.all([
@@ -54,6 +65,17 @@ async function refresh(): Promise<void> {
       getRepos(),
     ]);
     status.value = runStatus;
+    const current = runStatus.activeRun ?? runStatus.latestRun;
+    if (current) {
+      const items = await repos.listRunItems(current.id);
+      recentTotal.value = items.length;
+      recentItems.value = [...items]
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .slice(0, 8);
+    } else {
+      recentTotal.value = 0;
+      recentItems.value = [];
+    }
     const [ability, criteria, pending] = await Promise.all([
       repos.getCurrentAbilityProfile(DEFAULT_PROFILE_ID),
       repos.getCurrentCriteria(DEFAULT_PROFILE_ID),
@@ -246,6 +268,23 @@ onUnmounted(() => {
         <div class="counter">
           <strong>{{ currentRun.counters.failed }}</strong>
           <span>失败</span>
+        </div>
+      </div>
+
+      <div v-if="recentItems.length > 0" class="recent-ops">
+        <div class="row">
+          <span class="muted">最近岗位操作</span>
+          <span class="muted">{{ recentItems.length }} / {{ recentTotal }}</span>
+        </div>
+        <div v-for="item in recentItems" :key="item.id" class="recent-op">
+          <span :class="['pill', outcomePill(item)]">{{ runItemOutcomeLabel(item) }}</span>
+          <div class="recent-op-main">
+            <div class="recent-op-title">{{ item.title }}</div>
+            <div class="muted">
+              {{ item.company }}
+              <template v-if="item.reason"> · {{ shortText(item.reason, 46) }}</template>
+            </div>
+          </div>
         </div>
       </div>
     </section>

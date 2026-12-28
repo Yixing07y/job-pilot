@@ -15,6 +15,7 @@ export class BackgroundController {
   private starting = false;
   private startError: string | null = null;
   private control: RunControl | null = null;
+  private abortController: AbortController | null = null;
 
   constructor(
     private readonly deps: {
@@ -42,6 +43,7 @@ export class BackgroundController {
     this.starting = false;
     this.startError = null;
     this.control = null;
+    this.abortController = null;
   }
 
   async startRun(mode: RunMode, source: RunSource): Promise<{ started: true }> {
@@ -50,8 +52,10 @@ export class BackgroundController {
     }
     this.starting = true;
     this.startError = null;
-    const control: RunControl = { stopped: false };
+    const abortController = new AbortController();
+    const control: RunControl = { stopped: false, signal: abortController.signal };
     this.control = control;
+    this.abortController = abortController;
     void this.deps.runService
       .start({ mode, source }, control, (run) => {
         this.activeRun = run;
@@ -72,12 +76,14 @@ export class BackgroundController {
       .finally(() => {
         this.starting = false;
         this.control = null;
+        this.abortController = null;
       });
     return { started: true };
   }
 
   stopRun(): { stopping: true } {
     if (this.control) this.control.stopped = true;
+    this.abortController?.abort();
     return { stopping: true };
   }
 

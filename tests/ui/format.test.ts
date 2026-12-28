@@ -4,6 +4,7 @@ import {
   deliverQueueConfirmationText,
   formatTime,
   rejectedCount,
+  runItemOutcomeLabel,
   shortText,
 } from '@/ui/format';
 
@@ -46,5 +47,14 @@ describe('format helpers', () => {
     expect(
       rejectedCount({ coarseRejected: 4, hardGateRejected: 2, aiRejected: 6 }),
     ).toBe(12);
+  });
+
+  it('formats per-job outcomes with the rejection stage', () => {
+    expect(runItemOutcomeLabel({ stage: 'coarse', outcome: 'rejected' })).toBe('粗筛过滤');
+    expect(runItemOutcomeLabel({ stage: 'hard_gate', outcome: 'rejected' })).toBe(
+      '硬门槛过滤',
+    );
+    expect(runItemOutcomeLabel({ stage: 'ai', outcome: 'rejected' })).toBe('AI 复筛过滤');
+    expect(runItemOutcomeLabel({ stage: 'delivery', outcome: 'applied' })).toBe('已投递');
   });
 });

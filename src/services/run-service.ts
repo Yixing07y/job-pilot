@@ -18,7 +18,7 @@ import { ScreeningService } from './screening-service';
 
 export interface RunServiceDeps {
   adapter: BossAdapter;
-  createAiClient: (config: AiConfig) => AiClient;
+  createAiClient: (config: AiConfig, signal?: AbortSignal) => AiClient;
   repos: Repositories;
   settingsStore: KeyValueStore;
   now: () => number;
@@ -96,7 +96,7 @@ export class RunService {
       currentJob: run.currentJob ?? null,
     });
 
-    const ai = this.deps.createAiClient(settings.ai);
+    const ai = this.deps.createAiClient(settings.ai, control.signal);
     const evaluation = new EvaluationService({
       ai,
       store: repos,
@@ -156,9 +156,15 @@ export class RunService {
         }
       }
     } catch (error) {
-      run.status = 'paused';
-      run.phase = error instanceof RiskControlError ? 'risk_paused' : 'error';
-      run.error = error instanceof Error ? error.message : String(error);
+      if (control.stopped || control.signal?.aborted) {
+        run.status = 'stopped';
+        run.phase = 'stopped';
+        run.error = null;
+      } else {
+        run.status = 'paused';
+        run.phase = error instanceof RiskControlError ? 'risk_paused' : 'error';
+        run.error = error instanceof Error ? error.message : String(error);
+      }
     }
 
     run.currentJob = null;

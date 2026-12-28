@@ -376,6 +376,7 @@ export interface ActivityLog {
 
 export interface RunControl {
   stopped: boolean;
+  signal?: AbortSignal;
 }
 
 export interface SearchQuery {

@@ -12,6 +12,13 @@ export class AiHttpError extends Error {
   }
 }
 
+export class AiAbortedError extends Error {
+  constructor(message = '任务已停止') {
+    super(message);
+    this.name = 'AiAbortedError';
+  }
+}
+
 export interface AiClient {
   completeJson<T>(schema: SchemaParser<T>, messages: ChatMessage[]): Promise<T>;
   testConnection(): Promise<void>;
@@ -27,6 +34,7 @@ export class OpenAiCompatibleClient implements AiClient {
   constructor(
     private readonly config: AiConfig,
     private readonly fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+    private readonly signal?: AbortSignal,
   ) {}
 
   async completeJson<T>(schema: SchemaParser<T>, messages: ChatMessage[]): Promise<T> {
@@ -60,6 +68,9 @@ export class OpenAiCompatibleClient implements AiClient {
   private async request(messages: ChatMessage[]): Promise<string> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.config.timeoutMs);
+    const onExternalAbort = () => controller.abort();
+    if (this.signal?.aborted) controller.abort();
+    else this.signal?.addEventListener('abort', onExternalAbort, { once: true });
     try {
       const response = await this.fetchImpl(chatCompletionsUrl(this.config.baseUrl), {
         method: 'POST',
@@ -87,12 +98,16 @@ export class OpenAiCompatibleClient implements AiClient {
       }
       return content;
     } catch (error) {
+      if (this.signal?.aborted) {
+        throw new AiAbortedError();
+      }
       if (error instanceof DOMException && error.name === 'AbortError') {
         throw new AiHttpError('AI 请求超时', 408);
       }
       throw error;
     } finally {
       clearTimeout(timer);
+      this.signal?.removeEventListener('abort', onExternalAbort);
     }
   }
 }
