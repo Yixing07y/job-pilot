@@ -26,7 +26,11 @@ export function buildSearchUrl(query: SearchQuery): string {
   }
   const typeCode = jobTypeCode(query.jobType);
   if (typeCode) url.searchParams.set('jobType', typeCode);
-  setFilterCodes(url, 'salary', resolveBossFilterCodes(BOSS_SALARY_OPTIONS, query.salaryRanges));
+  const salaryCode = resolveBossFilterCodes(
+    BOSS_SALARY_OPTIONS,
+    query.salaryRange ? [query.salaryRange] : [],
+  )[0];
+  if (salaryCode) url.searchParams.set('salary', salaryCode);
   setFilterCodes(
     url,
     'scale',

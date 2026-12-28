@@ -302,15 +302,15 @@ onMounted(() => {
             </label>
           </div>
         </div>
-        <div class="field">
-          <span>薪资区间（多选）</span>
-          <div class="checkbox-list">
-            <label v-for="option in BOSS_SALARY_OPTIONS" :key="option.code">
-              <input v-model="criteriaForm.salaryRanges" type="checkbox" :value="option.label" />
+        <label class="field">
+          薪资区间
+          <select v-model="criteriaForm.salaryRange">
+            <option value="">不限</option>
+            <option v-for="option in BOSS_SALARY_OPTIONS" :key="option.code" :value="option.label">
               {{ option.label }}
-            </label>
-          </div>
-        </div>
+            </option>
+          </select>
+        </label>
         <div class="field native-industry">
           <span>公司行业（多选）</span>
           <div class="checkbox-list">

@@ -16,11 +16,11 @@ export function buildSearchQueries(criteria: CriteriaData): SearchQuery[] {
   const companySizes = unique(criteria.companySizes ?? []);
   const financingStages = unique(criteria.financingStages ?? []);
   const industries = unique(criteria.industries ?? []);
-  const salaryRanges = unique(criteria.salaryRanges ?? []);
+  const salaryRange = criteria.salaryRange ?? null;
   if (companySizes.length > 0) nativeFilters.companySizes = companySizes;
   if (financingStages.length > 0) nativeFilters.financingStages = financingStages;
   if (industries.length > 0) nativeFilters.industries = industries;
-  if (salaryRanges.length > 0) nativeFilters.salaryRanges = salaryRanges;
+  if (salaryRange) nativeFilters.salaryRange = salaryRange;
   const queries: SearchQuery[] = [];
   const seen = new Set<string>();
   for (const keyword of keywords) {

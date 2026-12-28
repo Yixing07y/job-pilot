@@ -38,7 +38,7 @@ describe('form models', () => {
       companySizes: ['100-499人'],
       financingStages: ['A轮'],
       industries: ['互联网'],
-      salaryRanges: ['10-20K'],
+      salaryRange: '10-20K',
       scoreThreshold: 85,
       minConfidence: 'high' as const,
     };
@@ -50,12 +50,12 @@ describe('form models', () => {
     delete legacy.companySizes;
     delete legacy.financingStages;
     delete legacy.industries;
-    delete legacy.salaryRanges;
+    delete legacy.salaryRange;
     const form = criteriaToForm(legacy as unknown as typeof EMPTY_CRITERIA);
     expect(form.companySizes).toEqual([]);
     expect(form.financingStages).toEqual([]);
     expect(form.industries).toEqual([]);
-    expect(form.salaryRanges).toEqual([]);
+    expect(form.salaryRange).toBe('');
   });
 
   it('rejects unsupported BOSS native filter labels', () => {

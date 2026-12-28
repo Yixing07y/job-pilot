@@ -71,7 +71,7 @@ export const criteriaDataSchema = z.object({
   companySizes: z.array(z.string()).default([]),
   financingStages: z.array(z.string()).default([]),
   industries: z.array(z.string()).default([]),
-  salaryRanges: z.array(z.string()).default([]),
+  salaryRange: z.string().nullable().default(null),
   experience: experienceRuleSchema,
   educationLevel: educationLevelSchema,
   graduationYears: z.array(z.string()),

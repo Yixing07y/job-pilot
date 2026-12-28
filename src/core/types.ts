@@ -66,7 +66,7 @@ export interface CriteriaData {
   companySizes: string[];
   financingStages: string[];
   industries: string[];
-  salaryRanges: string[];
+  salaryRange: string | null;
   experience: ExperienceRule;
   educationLevel: EducationLevel;
   graduationYears: string[];
@@ -373,5 +373,5 @@ export interface SearchQuery {
   companySizes?: string[];
   financingStages?: string[];
   industries?: string[];
-  salaryRanges?: string[];
+  salaryRange?: string;
 }

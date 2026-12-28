@@ -36,7 +36,7 @@ export const EMPTY_CRITERIA: CriteriaData = {
   companySizes: [],
   financingStages: [],
   industries: [],
-  salaryRanges: [],
+  salaryRange: null,
   experience: {
     acceptedLabels: ['应届', '在校', '经验不限', '1年以内', '1-3年'],
     maxJdMinYears: 1,

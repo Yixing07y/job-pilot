@@ -29,7 +29,7 @@ describe('BOSS search URLs', () => {
     expect(buildRecommendUrl()).toBe('https://www.zhipin.com/web/geek/job-recommend');
   });
 
-  it('encodes BOSS native multi-select filters as comma-separated codes', () => {
+  it('encodes BOSS native filters into query parameters', () => {
     const url = new URL(
       buildSearchUrl({
         keyword: '后端',
@@ -38,12 +38,12 @@ describe('BOSS search URLs', () => {
         companySizes: ['100-499人', '1000-9999人'],
         financingStages: ['A轮'],
         industries: ['互联网', '人工智能'],
-        salaryRanges: ['10-20K', '20-50K'],
+        salaryRange: '10-20K',
       }),
     );
     expect(url.searchParams.get('scale')).toBe('303,305');
     expect(url.searchParams.get('stage')).toBe('803');
     expect(url.searchParams.get('industry')).toBe('100020,100028');
-    expect(url.searchParams.get('salary')).toBe('405,406');
+    expect(url.searchParams.get('salary')).toBe('405');
   });
 });

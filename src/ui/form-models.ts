@@ -73,7 +73,7 @@ export interface CriteriaForm {
   companySizes: string[];
   financingStages: string[];
   industries: string[];
-  salaryRanges: string[];
+  salaryRange: string;
   excludeKeywords: string;
   searchKeywords: string;
   graduationYears: string;
@@ -119,7 +119,7 @@ export function criteriaToForm(data: CriteriaData): CriteriaForm {
     companySizes: [...(data.companySizes ?? [])],
     financingStages: [...(data.financingStages ?? [])],
     industries: [...(data.industries ?? [])],
-    salaryRanges: [...(data.salaryRanges ?? [])],
+    salaryRange: data.salaryRange ?? '',
     excludeKeywords: formatListInput(data.excludeKeywords),
     searchKeywords: formatListInput(data.searchKeywords),
     graduationYears: formatListInput(data.graduationYears),
@@ -172,6 +172,10 @@ export function formToCriteria(form: CriteriaForm): CriteriaData {
     }
     return [...new Set(selected)];
   };
+  const salaryRange = form.salaryRange.trim();
+  if (salaryRange) {
+    validateBossFilters('BOSS 薪资区间', [salaryRange], BOSS_SALARY_OPTIONS);
+  }
   return {
     directions: {
       primary: parseListInput(form.primaryDirections),
@@ -187,7 +191,7 @@ export function formToCriteria(form: CriteriaForm): CriteriaData {
       BOSS_FINANCING_STAGE_OPTIONS,
     ),
     industries: validateBossFilters('BOSS 公司行业', form.industries, BOSS_INDUSTRY_OPTIONS),
-    salaryRanges: validateBossFilters('BOSS 薪资区间', form.salaryRanges, BOSS_SALARY_OPTIONS),
+    salaryRange: salaryRange || null,
     experience: {
       acceptedLabels: parseListInput(form.acceptedLabels),
       maxJdMinYears,

@@ -37,7 +37,7 @@ describe('buildSearchQueries', () => {
       companySizes: ['20-99人'],
       financingStages: ['已上市'],
       industries: ['互联网'],
-      salaryRanges: ['10-20K'],
+      salaryRange: '10-20K',
     };
     expect(buildSearchQueries(criteria)).toEqual([
       {
@@ -47,7 +47,7 @@ describe('buildSearchQueries', () => {
         companySizes: ['20-99人'],
         financingStages: ['已上市'],
         industries: ['互联网'],
-        salaryRanges: ['10-20K'],
+        salaryRange: '10-20K',
       },
     ]);
   });
