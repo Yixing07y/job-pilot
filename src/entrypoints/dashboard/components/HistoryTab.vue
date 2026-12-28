@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
 import type { ApplicationAttempt, RunItem, RunRecord } from '@/core/types';
-import { QUEUE_STATUS_LABELS, RUN_STATUS_LABELS, STAGE_LABELS, formatTime } from '@/ui/format';
+import {
+  QUEUE_STATUS_LABELS,
+  RUN_SOURCE_LABELS,
+  RUN_STATUS_LABELS,
+  STAGE_LABELS,
+  formatTime,
+} from '@/ui/format';
 import { getRepos } from '@/ui/repos';
 
 const runs = ref<RunRecord[]>([]);
@@ -76,7 +82,7 @@ onMounted(() => {
             </span>
           </div>
           <p class="muted">
-            来源 {{ run.source }} · 模式 {{ run.mode }} · 采集 {{ run.counters.collected }} · 入队
+            来源 {{ RUN_SOURCE_LABELS[run.source] ?? run.source }} · 模式 {{ run.mode }} · 采集 {{ run.counters.collected }} · 入队
             {{ run.counters.queued }} · 已投 {{ run.counters.applied }} · 未知 {{ run.counters.unknown }} ·
             失败 {{ run.counters.failed }} · AI 错误 {{ run.counters.aiErrors }}
           </p>

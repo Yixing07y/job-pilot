@@ -9,7 +9,7 @@ export type RiskFlag =
   | 'other';
 export type JobSource = 'search' | 'recommend';
 export type RunMode = 'screen' | 'apply';
-export type RunSource = 'search' | 'recommend' | 'both';
+export type RunSource = 'search' | 'recommend' | 'both' | 'none';
 export type QueueStatus = 'pending' | 'delivering' | 'applied' | 'unknown' | 'failed';
 export type RunStatus = 'running' | 'paused' | 'completed' | 'failed' | 'stopped';
 

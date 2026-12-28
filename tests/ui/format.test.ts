@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { applyConfirmationText, formatTime, shortText } from '@/ui/format';
+import {
+  applyConfirmationText,
+  deliverQueueConfirmationText,
+  formatTime,
+  shortText,
+} from '@/ui/format';
 
 describe('format helpers', () => {
   it('formats timestamps in local time', () => {
@@ -18,5 +23,20 @@ describe('format helpers', () => {
     expect(text).toContain('单轮上限：20');
     expect(text).toContain('12/40');
     expect(text).toContain('剩余额度：28');
+  });
+
+  it('formats queue-only delivery confirmation', () => {
+    const text = deliverQueueConfirmationText({
+      pendingCount: 9,
+      perRunCap: 1,
+      dailyCap: 2,
+      deliveredToday: 1,
+    });
+    expect(text).toContain('只投递待投队列中的 9 个岗位');
+    expect(text).toContain('不重新扫描岗位');
+    expect(text).toContain('重新评估');
+    expect(text).toContain('单轮上限：1');
+    expect(text).toContain('1/2');
+    expect(text).toContain('剩余额度：1');
   });
 });

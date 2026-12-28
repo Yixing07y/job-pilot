@@ -217,6 +217,24 @@ describe('RunService', () => {
     expect((await repos.listAttempts())[0]?.result).toBe('applied');
   });
 
+  it('delivers the existing queue without scanning when source is none', async () => {
+    const { repos, settingsStore } = await setup();
+    await start(makeService(repos, settingsStore, new FakeAdapter()), 'screen', 'search');
+
+    const applyAdapter = new FakeAdapter([card]);
+    const searchSpy = vi.spyOn(applyAdapter, 'search');
+    const run = await start(
+      makeService(repos, settingsStore, applyAdapter),
+      'apply',
+      'none',
+    );
+    expect(searchSpy).not.toHaveBeenCalled();
+    expect(applyAdapter.greetCalls).toBe(1);
+    expect(run.status).toBe('completed');
+    expect(run.counters.collected).toBe(0);
+    expect(run.counters.applied).toBe(1);
+  });
+
   it('pauses the run on a risk-control error and persists the state', async () => {
     const { repos, settingsStore } = await setup();
     const service = makeService(repos, settingsStore, new FakeAdapter([card], { 'job-1': detail }, true));

@@ -5,7 +5,12 @@ import { DEFAULT_PROFILE_ID } from '@/core/constants';
 import type { RunSource } from '@/core/types';
 import type { RunStatusView } from '@/messaging/protocol';
 import { backgroundApi } from '@/ui/background-client';
-import { applyConfirmationText, formatTime, RUN_STATUS_LABELS } from '@/ui/format';
+import {
+  applyConfirmationText,
+  deliverQueueConfirmationText,
+  formatTime,
+  RUN_STATUS_LABELS,
+} from '@/ui/format';
 import { getRepos } from '@/ui/repos';
 
 const source = ref<RunSource>('search');
@@ -75,6 +80,25 @@ async function start(mode: 'screen' | 'apply'): Promise<void> {
   }
 }
 
+async function deliverQueueOnly(): Promise<void> {
+  error.value = '';
+  const confirmed = window.confirm(
+    deliverQueueConfirmationText({
+      pendingCount: pendingCount.value,
+      perRunCap: perRunCap.value,
+      dailyCap: dailyCap.value,
+      deliveredToday: deliveredToday.value,
+    }),
+  );
+  if (!confirmed) return;
+  try {
+    await backgroundApi.startRun('apply', 'none');
+    await refresh();
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : String(reason);
+  }
+}
+
 async function stop(): Promise<void> {
   error.value = '';
   try {
@@ -127,6 +151,13 @@ onUnmounted(() => {
       <button class="btn btn-primary" :disabled="running" @click="start('screen')">开始筛选</button>
       <button class="btn btn-primary" :disabled="running" @click="start('apply')">
         开始筛选并投递
+      </button>
+      <button
+        class="btn"
+        :disabled="running || pendingCount === 0"
+        @click="deliverQueueOnly"
+      >
+        投递待投队列
       </button>
       <button v-if="running" class="btn btn-danger" @click="stop">停止</button>
     </div>
