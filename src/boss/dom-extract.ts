@@ -143,7 +143,7 @@ export function extractJobDetail(root: ParentNode, card: JobCard, now: number): 
     readableText(container.querySelector(SELECTORS.detailJd)) ||
     readableText(root.querySelector(SELECTORS.detailJd));
   if (!jd) return null;
-  const tags = textsOf(container.querySelectorAll(SELECTORS.detailTags));
+  const tags = standalone ? [] : textsOf(container.querySelectorAll(SELECTORS.detailTags));
   const activeElement =
     queryFirst(standalone ? root : container, SELECTORS.detailHrActive) ??
     queryFirst(root, SELECTORS.detailHrActive);

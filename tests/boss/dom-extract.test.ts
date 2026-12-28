@@ -156,6 +156,7 @@ describe('BOSS DOM extraction', () => {
         jobId: 'real-page-1',
         title: 'Java 后端开发工程师',
         company: '示例公司',
+        experienceText: undefined,
         city: '北京',
         url: 'https://www.zhipin.com/job_detail/real-page-1.html',
       },
@@ -170,6 +171,7 @@ describe('BOSS DOM extraction', () => {
       educationText: '本科',
       hrName: '王女士',
       hrActiveDays: 0,
+      experienceText: undefined,
       location: '北京朝阳区示例大厦',
     });
     expect(detail?.jd).toContain('Java 后端服务开发');

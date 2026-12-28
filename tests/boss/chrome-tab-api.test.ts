@@ -88,4 +88,20 @@ describe('createChromeTabApi', () => {
     await api.navigate(1, 'https://www.zhipin.com/job_detail/job-2.html');
     expect(tabs.sendMessage).toHaveBeenCalledTimes(2);
   });
+
+  it('does not reload when already on the same target URL before greeting', async () => {
+    const tabs = fakeTabs({
+      get: vi.fn(async () => ({
+        url: 'https://www.zhipin.com/job_detail/job-2.html?ka=job-breadcrumb-bottom4',
+      })),
+    });
+    const api = createChromeTabApi(tabs, {
+      initialPingTimeoutMs: 0,
+      contentScriptTimeoutMs: 0,
+    });
+    await api.navigate(1, 'https://www.zhipin.com/job_detail/job-2.html');
+    expect(tabs.update).toHaveBeenCalledWith(1, { active: true });
+    expect(tabs.update).not.toHaveBeenCalledWith(1, expect.objectContaining({ url: expect.anything() }));
+    expect(tabs.sendMessage).not.toHaveBeenCalled();
+  });
 });

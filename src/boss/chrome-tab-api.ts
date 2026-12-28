@@ -13,6 +13,7 @@ export interface ChromeTabsLike {
   query(queryInfo: { url: string[] }): Promise<
     Array<{ id?: number; active?: boolean; lastAccessed?: number }>
   >;
+  get?(tabId: number): Promise<{ url?: string }>;
   update(tabId: number, properties: { active?: boolean; url?: string }): Promise<unknown>;
   create(properties: { url: string; active?: boolean }): Promise<{ id?: number }>;
   reload(tabId: number): Promise<void>;
@@ -120,6 +121,17 @@ export function createChromeTabApi(
     },
 
     async navigate(tabId: number, url: string): Promise<void> {
+      if (tabs.get) {
+        try {
+          const current = await tabs.get(tabId);
+          if (current.url && urlsMatch(current.url, url)) {
+            await tabs.update(tabId, { active: true });
+            return;
+          }
+        } catch {
+          // Fall through and navigate normally.
+        }
+      }
       await tabs.update(tabId, { url, active: true });
       if (
         !(await waitForContentScript(
