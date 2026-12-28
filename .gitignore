@@ -3,7 +3,12 @@ node_modules/
 .wxt/
 coverage/
 *.log
+pnpm-debug.log*
+*.tsbuildinfo
 .DS_Store
+.idea/
+.vscode/
 .env
 .env.*
+!.env.example
 .superpowers/

@@ -2,6 +2,28 @@
   "name": "resume-sender",
   "private": true,
   "version": "0.1.0",
+  "description": "本地优先的 Chrome/Edge MV3 扩展：基于简历与 AI 在 BOSS 直聘筛选岗位并受控投递",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Yixing07y/resume-sender.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Yixing07y/resume-sender/issues"
+  },
+  "homepage": "https://github.com/Yixing07y/resume-sender#readme",
+  "keywords": [
+    "chrome-extension",
+    "edge-extension",
+    "manifest-v3",
+    "wxt",
+    "vue",
+    "typescript",
+    "boss-zhipin",
+    "job-search",
+    "resume",
+    "ai"
+  ],
   "type": "module",
   "packageManager": "pnpm@12.8.1",
   "scripts": {

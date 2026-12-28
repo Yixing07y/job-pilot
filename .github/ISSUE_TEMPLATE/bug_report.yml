@@ -1,0 +1,57 @@
+name: Bug 反馈
+description: 反馈扩展功能异常、页面适配失效或界面问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请确认：
+        - 已阅读 README 中的已知限制与风险提示
+        - 不要粘贴 API Key、Cookie、简历原文、手机号、邮箱等敏感信息
+        - 请尽量提供脱敏后的截图或日志
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 问题描述
+      description: 实际发生了什么？你期望发生什么？
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开...
+        2. 点击...
+        3. 出现...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 扩展版本
+      description: 例如 0.1.0
+  - type: dropdown
+    id: browser
+    attributes:
+      label: 浏览器
+      options:
+        - Chrome
+        - Edge
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 运行历史 / 操作日志 / 截图
+      description: 请先脱敏，不要包含真实密钥或个人信息
+      render: text
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: 确认
+      options:
+        - label: 我已确认内容不包含 API Key、Cookie、简历原文或其他敏感信息
+          required: true
