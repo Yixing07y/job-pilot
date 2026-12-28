@@ -14,6 +14,7 @@ import type {
   JobDetail,
   RunMode,
   RunSource,
+  RunProgressEvent,
 } from '@/core/types';
 import { deleteAppDb, openAppDb } from '@/storage/db';
 import { Repositories } from '@/storage/repositories';
@@ -171,7 +172,13 @@ async function setup(options: { ready?: boolean; confirmed?: boolean; aiConfigur
   return { repos, settingsStore };
 }
 
-function makeService(repos: Repositories, settingsStore: ReturnType<typeof createMemoryStore>, adapter: BossAdapter, ai = makeAi()) {
+function makeService(
+  repos: Repositories,
+  settingsStore: ReturnType<typeof createMemoryStore>,
+  adapter: BossAdapter,
+  ai = makeAi(),
+  onProgress?: (event: RunProgressEvent) => void,
+) {
   return new RunService({
     adapter,
     createAiClient: () => ai,
@@ -180,6 +187,7 @@ function makeService(repos: Repositories, settingsStore: ReturnType<typeof creat
     now: () => now,
     sleep: async () => undefined,
     random: () => 0.5,
+    onProgress,
   });
 }
 
@@ -233,6 +241,69 @@ describe('RunService', () => {
     expect(run.status).toBe('completed');
     expect(run.counters.collected).toBe(0);
     expect(run.counters.applied).toBe(1);
+  });
+
+  it('delivers a newly passed job immediately before screening the next card', async () => {
+    const { repos, settingsStore } = await setup();
+    const card2: JobCard = {
+      ...card,
+      jobId: 'job-2',
+      title: 'Java 后端开发工程师 2',
+      company: '乙公司',
+      hrId: 'hr-2',
+      hrName: '李四',
+      url: 'https://www.zhipin.com/job_detail/job-2.html',
+    };
+    const detail2: JobDetail = {
+      ...detail,
+      ...card2,
+      jd: '负责 Java 后端开发，接受应届生。',
+      jdHash: 'jd-2',
+    };
+    const events: string[] = [];
+    const adapter = new FakeAdapter([card, card2], {
+      'job-1': detail,
+      'job-2': detail2,
+    });
+    const originalDetail = adapter.getDetail.bind(adapter);
+    adapter.getDetail = async (job) => {
+      events.push(`detail:${job.jobId}`);
+      return originalDetail(job);
+    };
+    const originalGreet = adapter.greet.bind(adapter);
+    adapter.greet = async () => {
+      events.push('greet');
+      return originalGreet();
+    };
+    const ai: AiClient = {
+      completeJson: vi.fn(async () => {
+        events.push('ai');
+        return passEval();
+      }) as unknown as AiClient['completeJson'],
+      testConnection: vi.fn(async () => undefined),
+    };
+    const progress: RunProgressEvent[] = [];
+    const run = await makeService(
+      repos,
+      settingsStore,
+      adapter,
+      ai,
+      (event) => progress.push(event),
+    ).start({ mode: 'apply', source: 'search' });
+    expect(run.status).toBe('completed');
+    expect(run.counters.queued).toBe(2);
+    expect(run.counters.applied).toBe(2);
+    expect(events).toEqual([
+      'detail:job-1',
+      'ai',
+      'greet',
+      'detail:job-2',
+      'ai',
+      'greet',
+    ]);
+    expect(progress.some((event) => event.currentJob?.stage === 'screening')).toBe(true);
+    expect(progress.some((event) => event.currentJob?.stage === 'delivering')).toBe(true);
+    expect(run.currentJob).toBeNull();
   });
 
   it('pauses the run on a risk-control error and persists the state', async () => {

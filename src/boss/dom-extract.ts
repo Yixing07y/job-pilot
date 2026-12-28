@@ -178,6 +178,12 @@ export function detectGreetSuccess(
 }
 
 export function detectRiskSignal(root: ParentNode, url?: string): RiskSignal | null {
+  if (url && /\/web\/passport\/.*verify/i.test(url)) {
+    return {
+      code: 'captcha',
+      message: '检测到 BOSS 安全验证，请人工完成验证后再继续',
+    };
+  }
   const isVisible = (element: Element): boolean => {
     const view = element.ownerDocument?.defaultView;
     let current: Element | null = element;

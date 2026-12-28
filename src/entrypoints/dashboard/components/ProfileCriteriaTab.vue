@@ -2,6 +2,12 @@
 import { onMounted, reactive, ref } from 'vue';
 import { DEFAULT_PROFILE_ID } from '@/core/constants';
 import { buildCriteriaFromDraft } from '@/core/defaults';
+import {
+  BOSS_COMPANY_SIZE_OPTIONS,
+  BOSS_FINANCING_STAGE_OPTIONS,
+  BOSS_INDUSTRY_OPTIONS,
+  BOSS_SALARY_OPTIONS,
+} from '@/boss/filter-options';
 import type { ResumeAiResult, RiskFlag } from '@/core/types';
 import { extractResumeText } from '@/services/resume-extract';
 import { backgroundApi } from '@/ui/background-client';
@@ -236,7 +242,7 @@ onMounted(() => {
       </div>
 
       <div class="grid-3">
-        <label class="field">城市<textarea v-model="criteriaForm.cities" rows="2"></textarea></label>
+        <label class="field">城市 / 地区<textarea v-model="criteriaForm.cities" rows="2"></textarea></label>
         <label class="field">求职类型（全职/实习/兼职）<textarea v-model="criteriaForm.jobTypes" rows="2"></textarea></label>
         <label class="field">排除词<textarea v-model="criteriaForm.excludeKeywords" rows="2"></textarea></label>
         <label class="field">期望届别<textarea v-model="criteriaForm.graduationYears" rows="2"></textarea></label>
@@ -263,6 +269,57 @@ onMounted(() => {
             <option value="low">低</option>
           </select>
         </label>
+      </div>
+
+      <h3>BOSS 原生筛选</h3>
+      <p class="muted">
+        直接作为 BOSS 搜索条件生效；全部留空表示不限。城市沿用上方“城市 / 地区”。
+      </p>
+      <div class="native-filter-grid">
+        <div class="field">
+          <span>公司规模（多选）</span>
+          <div class="checkbox-list">
+            <label v-for="option in BOSS_COMPANY_SIZE_OPTIONS" :key="option.code">
+              <input
+                v-model="criteriaForm.companySizes"
+                type="checkbox"
+                :value="option.label"
+              />
+              {{ option.label }}
+            </label>
+          </div>
+        </div>
+        <div class="field">
+          <span>融资阶段（多选）</span>
+          <div class="checkbox-list">
+            <label v-for="option in BOSS_FINANCING_STAGE_OPTIONS" :key="option.code">
+              <input
+                v-model="criteriaForm.financingStages"
+                type="checkbox"
+                :value="option.label"
+              />
+              {{ option.label }}
+            </label>
+          </div>
+        </div>
+        <div class="field">
+          <span>薪资区间（多选）</span>
+          <div class="checkbox-list">
+            <label v-for="option in BOSS_SALARY_OPTIONS" :key="option.code">
+              <input v-model="criteriaForm.salaryRanges" type="checkbox" :value="option.label" />
+              {{ option.label }}
+            </label>
+          </div>
+        </div>
+        <div class="field native-industry">
+          <span>公司行业（多选）</span>
+          <div class="checkbox-list">
+            <label v-for="option in BOSS_INDUSTRY_OPTIONS" :key="option.code">
+              <input v-model="criteriaForm.industries" type="checkbox" :value="option.label" />
+              {{ option.label }}
+            </label>
+          </div>
+        </div>
       </div>
 
       <div class="field">

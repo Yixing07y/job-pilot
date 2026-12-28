@@ -29,4 +29,26 @@ describe('buildSearchQueries', () => {
       { keyword: '全栈开发', city: '', jobType: null },
     ]);
   });
+
+  it('attaches BOSS native filters to every generated query', () => {
+    const criteria: CriteriaData = {
+      ...EMPTY_CRITERIA,
+      searchKeywords: ['Java开发'],
+      companySizes: ['20-99人'],
+      financingStages: ['已上市'],
+      industries: ['互联网'],
+      salaryRanges: ['10-20K'],
+    };
+    expect(buildSearchQueries(criteria)).toEqual([
+      {
+        keyword: 'Java开发',
+        city: '',
+        jobType: null,
+        companySizes: ['20-99人'],
+        financingStages: ['已上市'],
+        industries: ['互联网'],
+        salaryRanges: ['10-20K'],
+      },
+    ]);
+  });
 });

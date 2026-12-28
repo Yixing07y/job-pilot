@@ -63,6 +63,10 @@ export interface CriteriaData {
   directions: DirectionConfig;
   cities: string[];
   jobTypes: string[];
+  companySizes: string[];
+  financingStages: string[];
+  industries: string[];
+  salaryRanges: string[];
   experience: ExperienceRule;
   educationLevel: EducationLevel;
   graduationYears: string[];
@@ -303,6 +307,16 @@ export interface RunRecord {
   };
   checkpoint: { keywordIndex: number; queryIndex: number } | null;
   counters: RunCounters;
+  currentJob?: RunCurrentJob | null;
+}
+
+export interface RunCurrentJob {
+  jobId: string;
+  title: string;
+  company: string;
+  city?: string;
+  salaryText?: string;
+  stage: 'screening' | 'delivering';
 }
 
 export interface RunItem {
@@ -344,6 +358,7 @@ export interface RunProgressEvent {
   phase: string;
   status: RunStatus;
   counters: RunCounters;
+  currentJob?: RunCurrentJob | null;
   message?: string;
 }
 
@@ -355,4 +370,8 @@ export interface SearchQuery {
   keyword: string;
   city: string;
   jobType: string | null;
+  companySizes?: string[];
+  financingStages?: string[];
+  industries?: string[];
+  salaryRanges?: string[];
 }

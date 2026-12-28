@@ -29,6 +29,7 @@ export interface BossAdapter {
   search(query: SearchQuery, maxCandidates: number): Promise<JobCard[]>;
   scanRecommend(maxCandidates: number): Promise<JobCard[]>;
   getDetail(card: JobCard): Promise<JobDetail>;
+  getDetailOnJobPage?(card: JobCard): Promise<JobDetail>;
   greet(job: JobDetail): Promise<GreetOutcome>;
   detectRisk(): Promise<RiskSignal | null>;
 }

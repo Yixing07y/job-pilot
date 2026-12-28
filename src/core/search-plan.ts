@@ -12,6 +12,15 @@ export function buildSearchQueries(criteria: CriteriaData): SearchQuery[] {
   );
   const cities = criteria.cities.length > 0 ? unique(criteria.cities) : [''];
   const jobTypes = criteria.jobTypes.length > 0 ? unique(criteria.jobTypes) : [null];
+  const nativeFilters: Partial<SearchQuery> = {};
+  const companySizes = unique(criteria.companySizes ?? []);
+  const financingStages = unique(criteria.financingStages ?? []);
+  const industries = unique(criteria.industries ?? []);
+  const salaryRanges = unique(criteria.salaryRanges ?? []);
+  if (companySizes.length > 0) nativeFilters.companySizes = companySizes;
+  if (financingStages.length > 0) nativeFilters.financingStages = financingStages;
+  if (industries.length > 0) nativeFilters.industries = industries;
+  if (salaryRanges.length > 0) nativeFilters.salaryRanges = salaryRanges;
   const queries: SearchQuery[] = [];
   const seen = new Set<string>();
   for (const keyword of keywords) {
@@ -20,7 +29,7 @@ export function buildSearchQueries(criteria: CriteriaData): SearchQuery[] {
         const key = `${keyword}|${city}|${jobType ?? ''}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        queries.push({ keyword, city, jobType });
+        queries.push({ keyword, city, jobType, ...nativeFilters });
       }
     }
   }

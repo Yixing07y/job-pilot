@@ -1,4 +1,11 @@
 import { EMPTY_ABILITY_PROFILE, EMPTY_CRITERIA } from '@/core/defaults';
+import {
+  BOSS_COMPANY_SIZE_OPTIONS,
+  BOSS_FINANCING_STAGE_OPTIONS,
+  BOSS_INDUSTRY_OPTIONS,
+  BOSS_SALARY_OPTIONS,
+  unsupportedBossFilterLabels,
+} from '@/boss/filter-options';
 import type {
   AbilityProfileData,
   Confidence,
@@ -63,6 +70,10 @@ export interface CriteriaForm {
   excludedDirections: string;
   cities: string;
   jobTypes: string;
+  companySizes: string[];
+  financingStages: string[];
+  industries: string[];
+  salaryRanges: string[];
   excludeKeywords: string;
   searchKeywords: string;
   graduationYears: string;
@@ -105,6 +116,10 @@ export function criteriaToForm(data: CriteriaData): CriteriaForm {
     excludedDirections: formatListInput(data.directions.excluded),
     cities: formatListInput(data.cities),
     jobTypes: formatListInput(data.jobTypes),
+    companySizes: [...(data.companySizes ?? [])],
+    financingStages: [...(data.financingStages ?? [])],
+    industries: [...(data.industries ?? [])],
+    salaryRanges: [...(data.salaryRanges ?? [])],
     excludeKeywords: formatListInput(data.excludeKeywords),
     searchKeywords: formatListInput(data.searchKeywords),
     graduationYears: formatListInput(data.graduationYears),
@@ -146,6 +161,17 @@ export function formToCriteria(form: CriteriaForm): CriteriaData {
   if (activeWithinDays != null && (!Number.isInteger(activeWithinDays) || activeWithinDays < 0)) {
     throw new Error('HR 活跃度必须是非负整数天数');
   }
+  const validateBossFilters = (
+    fieldLabel: string,
+    selected: string[],
+    options: readonly { label: string }[],
+  ): string[] => {
+    const invalid = unsupportedBossFilterLabels(options, selected);
+    if (invalid.length > 0) {
+      throw new Error(`${fieldLabel}包含不支持的选项：${invalid.join('、')}`);
+    }
+    return [...new Set(selected)];
+  };
   return {
     directions: {
       primary: parseListInput(form.primaryDirections),
@@ -154,6 +180,14 @@ export function formToCriteria(form: CriteriaForm): CriteriaData {
     },
     cities: parseListInput(form.cities),
     jobTypes: parseListInput(form.jobTypes),
+    companySizes: validateBossFilters('BOSS 公司规模', form.companySizes, BOSS_COMPANY_SIZE_OPTIONS),
+    financingStages: validateBossFilters(
+      'BOSS 融资阶段',
+      form.financingStages,
+      BOSS_FINANCING_STAGE_OPTIONS,
+    ),
+    industries: validateBossFilters('BOSS 公司行业', form.industries, BOSS_INDUSTRY_OPTIONS),
+    salaryRanges: validateBossFilters('BOSS 薪资区间', form.salaryRanges, BOSS_SALARY_OPTIONS),
     experience: {
       acceptedLabels: parseListInput(form.acceptedLabels),
       maxJdMinYears,

@@ -81,6 +81,7 @@ export class RunService {
       phase: run.phase,
       status: run.status,
       counters: { ...run.counters },
+      currentJob: run.currentJob ?? null,
     });
 
     const ai = this.deps.createAiClient(settings.ai);
@@ -88,14 +89,6 @@ export class RunService {
       ai,
       store: repos,
       now,
-    });
-    const screening = new ScreeningService({
-      adapter: this.deps.adapter,
-      evaluation,
-      repos,
-      now,
-      sleep: this.deps.sleep,
-      onProgress,
     });
     const delivery = new DeliveryService({
       adapter: this.deps.adapter,
@@ -105,6 +98,23 @@ export class RunService {
       sleep: this.deps.sleep,
       random: this.deps.random,
       onProgress,
+    });
+    const deliverySession =
+      input.mode === 'apply'
+        ? delivery.createSession(run, ability, criteria, settings, control)
+        : null;
+    const screening = new ScreeningService({
+      adapter: this.deps.adapter,
+      evaluation,
+      repos,
+      now,
+      sleep: this.deps.sleep,
+      onProgress,
+      deliverQueueItem: deliverySession
+        ? async (queueItemId) => {
+            await deliverySession.deliverQueueItem(queueItemId);
+          }
+        : undefined,
     });
 
     try {
@@ -117,8 +127,9 @@ export class RunService {
           phase: run.phase,
           status: run.status,
           counters: { ...run.counters },
+          currentJob: run.currentJob ?? null,
         });
-        await delivery.deliverQueue(run, ability, criteria, settings, control);
+        await deliverySession?.drainPending();
       }
     } catch (error) {
       run.status = 'paused';
@@ -126,6 +137,7 @@ export class RunService {
       run.error = error instanceof Error ? error.message : String(error);
     }
 
+    run.currentJob = null;
     if (run.status === 'running') {
       run.status = control.stopped ? 'stopped' : 'completed';
       run.phase = control.stopped
@@ -141,6 +153,7 @@ export class RunService {
       phase: run.phase,
       status: run.status,
       counters: { ...run.counters },
+      currentJob: null,
       message: run.error ?? undefined,
     });
     return run;

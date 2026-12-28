@@ -27,6 +27,7 @@ export interface ScreeningDeps {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
   onProgress?: (event: RunProgressEvent) => void;
+  deliverQueueItem?: (queueItemId: string) => Promise<void>;
 }
 
 export class ScreeningService {
@@ -59,6 +60,7 @@ export class ScreeningService {
         phase: run.phase,
         status: run.status,
         counters: { ...run.counters },
+        currentJob: run.currentJob ?? null,
       });
     };
 
@@ -82,7 +84,7 @@ export class ScreeningService {
     };
 
     const processCard = async (card: JobCard): Promise<boolean> => {
-      if (control.stopped) return false;
+      if (control.stopped || run.status !== 'running') return false;
       if (processed.has(card.jobId)) return true;
       processed.add(card.jobId);
       run.counters.collected += 1;
@@ -128,12 +130,23 @@ export class ScreeningService {
 
       if (candidatesEntered >= cap) return false;
       candidatesEntered += 1;
+      run.currentJob = {
+        jobId: card.jobId,
+        title: card.title,
+        company: card.company,
+        city: card.city,
+        salaryText: card.salaryText,
+        stage: 'screening',
+      };
 
       let detail: JobDetail | null = null;
       let lastDetailError: unknown = null;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
-          const fetched = await adapter.getDetail(card);
+          const fetched =
+            this.deps.deliverQueueItem && adapter.getDetailOnJobPage
+              ? await adapter.getDetailOnJobPage(card)
+              : await adapter.getDetail(card);
           detail = { ...fetched, jdHash: fetched.jdHash || hashText(fetched.jd) };
           break;
         } catch (error) {
@@ -196,6 +209,7 @@ export class ScreeningService {
         criteria,
         sameHrContacted,
       });
+      let queuedItemId: string | null = null;
 
       if (outcome.status === 'hard_gate_rejected') {
         run.counters.hardGateRejected += 1;
@@ -230,6 +244,7 @@ export class ScreeningService {
         });
         if (added) {
           run.counters.queued += 1;
+          queuedItemId = added.id;
           ctx.activeJobIds.add(card.jobId);
           await recordItem(card, 'queue', 'queued', outcome.reason);
         } else {
@@ -238,18 +253,26 @@ export class ScreeningService {
         }
       }
       await persist();
+      if (
+        queuedItemId &&
+        this.deps.deliverQueueItem &&
+        !control.stopped &&
+        run.status === 'running'
+      ) {
+        await this.deps.deliverQueueItem(queuedItemId);
+      }
       return true;
     };
 
     if (run.source === 'search' || run.source === 'both') {
       const queries = buildSearchQueries(criteria.data);
       for (let index = 0; index < queries.length; index += 1) {
-        if (control.stopped || candidatesEntered >= cap) break;
+        if (control.stopped || run.status !== 'running' || candidatesEntered >= cap) break;
         const query = queries[index]!;
         const cards = await adapter.search(query, Math.max(1, cap - candidatesEntered));
         for (const card of cards) {
           if (!(await processCard(card))) break;
-          if (control.stopped || candidatesEntered >= cap) break;
+          if (control.stopped || run.status !== 'running' || candidatesEntered >= cap) break;
         }
         run.checkpoint = { queryIndex: index, keywordIndex: index };
         await persist();
@@ -258,13 +281,14 @@ export class ScreeningService {
 
     if (
       !control.stopped &&
+      run.status === 'running' &&
       candidatesEntered < cap &&
       (run.source === 'recommend' || run.source === 'both')
     ) {
       const cards = await adapter.scanRecommend(Math.max(1, cap - candidatesEntered));
       for (const card of cards) {
         if (!(await processCard(card))) break;
-        if (control.stopped || candidatesEntered >= cap) break;
+        if (control.stopped || run.status !== 'running' || candidatesEntered >= cap) break;
       }
     }
 

@@ -81,6 +81,17 @@ export class BossTabAdapter implements BossAdapter {
     return data.detail;
   }
 
+  async getDetailOnJobPage(card: JobCard): Promise<JobDetail> {
+    const tabId = await this.getTabId();
+    await this.tabs.navigate(tabId, card.url);
+    const data = await this.call<ContentDataMap['extractDetail']>({ command: 'extractDetail', card });
+    this.throwIfRisk(data.risk);
+    if (!data.detail) {
+      throw new Error(data.reason ?? '未能获取岗位详情');
+    }
+    return data.detail;
+  }
+
   async greet(job: JobDetail): Promise<GreetOutcome> {
     const tabId = await this.getTabId();
     await this.tabs.navigate(tabId, job.url);

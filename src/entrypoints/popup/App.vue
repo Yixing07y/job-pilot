@@ -27,6 +27,11 @@ const currentRun = computed(() => status.value?.activeRun ?? status.value?.lates
 const running = computed(
   () => Boolean(status.value?.starting || status.value?.activeRun?.status === 'running'),
 );
+const currentJobMeta = computed(() => {
+  const job = currentRun.value?.currentJob;
+  if (!job) return '';
+  return [job.company, job.city, job.salaryText].filter(Boolean).join(' · ');
+});
 const shownError = computed(() => error.value || status.value?.error || '');
 
 async function refresh(): Promise<void> {
@@ -172,6 +177,20 @@ onUnmounted(() => {
       <p>
         {{ RUN_STATUS_LABELS[currentRun.status] ?? currentRun.status }} / {{ currentRun.phase }}
       </p>
+      <div v-if="running && currentRun.currentJob" class="current-job">
+        <span
+          :class="[
+            'pill',
+            currentRun.currentJob.stage === 'delivering' ? 'pill-warn' : 'pill-info',
+          ]"
+        >
+          {{ currentRun.currentJob.stage === 'delivering' ? '正在投递' : '正在筛选' }}
+        </span>
+        <div class="current-job-main">
+          <div class="current-job-title">{{ currentRun.currentJob.title }}</div>
+          <div class="muted">{{ currentJobMeta }}</div>
+        </div>
+      </div>
       <p v-if="currentRun.error" class="error">{{ currentRun.error }}</p>
       <div class="counters">
         <span>采集 {{ currentRun.counters.collected }}</span>

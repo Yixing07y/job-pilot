@@ -81,6 +81,16 @@ describe('BossTabAdapter', () => {
     await expect(new BossTabAdapter(missing.api).getDetail(card)).rejects.toThrow('获取岗位详情超时');
   });
 
+  it('navigates to the job detail page before extracting detail for streaming apply', async () => {
+    const { api, navigate, send } = tabsWith({
+      extractDetail: { ok: true, data: { detail, risk: null } },
+    });
+    const adapter = new BossTabAdapter(api);
+    await expect(adapter.getDetailOnJobPage(card)).resolves.toEqual(detail);
+    expect(navigate).toHaveBeenCalledWith(7, card.url);
+    expect(send).toHaveBeenCalledWith(7, { command: 'extractDetail', card });
+  });
+
   it('navigates to the stored job URL before greeting', async () => {
     const { api, navigate, send } = tabsWith({
       greet: {

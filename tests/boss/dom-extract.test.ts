@@ -72,6 +72,16 @@ describe('BOSS DOM extraction', () => {
     expect(detectRiskSignal(fixture('detail.html'))).toBeNull();
   });
 
+  it('detects the BOSS security verification URL as a captcha risk', () => {
+    const doc = fixture('detail.html');
+    expect(
+      detectRiskSignal(
+        doc,
+        'https://www.zhipin.com/web/passport/zp/verify.html?callbackUrl=https%3A%2F%2Fwww.zhipin.com%2Fweb%2Fgeek%2Fjobs',
+      ),
+    ).toMatchObject({ code: 'captcha' });
+  });
+
   it('ignores hidden login prompts and script text on a logged-in page', () => {
     const doc = new DOMParser().parseFromString(
       `<body>

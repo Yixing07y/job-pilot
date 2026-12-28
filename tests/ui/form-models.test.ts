@@ -35,10 +35,34 @@ describe('form models', () => {
       cities: ['杭州'],
       jobTypes: ['全职'],
       searchKeywords: ['Java开发'],
+      companySizes: ['100-499人'],
+      financingStages: ['A轮'],
+      industries: ['互联网'],
+      salaryRanges: ['10-20K'],
       scoreThreshold: 85,
       minConfidence: 'high' as const,
     };
     expect(formToCriteria(criteriaToForm(data))).toEqual(data);
+  });
+
+  it('defaults missing BOSS native filter fields for old saved criteria', () => {
+    const legacy = { ...EMPTY_CRITERIA } as Record<string, unknown>;
+    delete legacy.companySizes;
+    delete legacy.financingStages;
+    delete legacy.industries;
+    delete legacy.salaryRanges;
+    const form = criteriaToForm(legacy as unknown as typeof EMPTY_CRITERIA);
+    expect(form.companySizes).toEqual([]);
+    expect(form.financingStages).toEqual([]);
+    expect(form.industries).toEqual([]);
+    expect(form.salaryRanges).toEqual([]);
+  });
+
+  it('rejects unsupported BOSS native filter labels', () => {
+    const form = criteriaToForm(EMPTY_CRITERIA);
+    expect(() => formToCriteria({ ...form, companySizes: ['999人以上'] })).toThrow(
+      'BOSS 公司规模',
+    );
   });
 
   it('validates numeric fields', () => {
