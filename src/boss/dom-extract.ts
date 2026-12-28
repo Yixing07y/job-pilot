@@ -1,0 +1,137 @@
+import { hashText } from '@/core/hash';
+import { parseActiveDays } from '@/core/normalize';
+import type { JobCard, JobDetail, JobSource, RiskSignal } from '@/core/types';
+import { SELECTORS } from './selectors';
+
+function textOf(element: Element | null | undefined): string {
+  return (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
+}
+
+function textsOf(elements: NodeListOf<Element>): string[] {
+  return Array.from(elements)
+    .map((element) => textOf(element))
+    .filter(Boolean);
+}
+
+function rootText(root: ParentNode): string {
+  const documentElement = (root as Document).documentElement;
+  return documentElement?.textContent ?? root.textContent ?? '';
+}
+
+function pickExperience(tags: string[]): string | undefined {
+  return tags.find((tag) =>
+    /(经验不限|应届|在校|\d+\s*年以内|\d+\s*[-–—~至到]\s*\d+\s*年|\d+\s*年以上)/.test(tag),
+  );
+}
+
+function pickEducation(tags: string[]): string | undefined {
+  return tags.find((tag) => /(学历不限|本科|硕士|博士|大专|高中|中专)/.test(tag));
+}
+
+function pickJobType(tags: string[]): string | null {
+  return tags.find((tag) => /^(全职|实习|兼职)$/.test(tag.trim())) ?? null;
+}
+
+export function extractJobCards(root: ParentNode, source: JobSource): JobCard[] {
+  const cards: JobCard[] = [];
+  const seen = new Set<string>();
+  for (const element of Array.from(root.querySelectorAll<HTMLElement>(SELECTORS.jobCard))) {
+    const link = element.matches(SELECTORS.cardLink)
+      ? element
+      : element.querySelector<HTMLAnchorElement>(SELECTORS.cardLink);
+    if (!link) continue;
+    const href = link.getAttribute('href') ?? '';
+    const match = href.match(/job_detail\/([^/?#]+)\.html/);
+    const jobId = match?.[1];
+    if (!jobId || seen.has(jobId)) continue;
+    const title = textOf(element.querySelector(SELECTORS.cardTitle)) || textOf(link);
+    if (!title) continue;
+    const tags = textsOf(element.querySelectorAll(SELECTORS.cardTags));
+    const activeText = textOf(element.querySelector(SELECTORS.cardHrActive));
+    const fullText = element.textContent ?? '';
+    const bossContacted =
+      element.getAttribute('data-contact') === '1' || /已沟通|继续沟通/.test(fullText);
+
+    cards.push({
+      jobId,
+      title,
+      company: textOf(element.querySelector(SELECTORS.cardCompany)),
+      hrName: textOf(element.querySelector(SELECTORS.cardHrName)) || undefined,
+      salaryText: textOf(element.querySelector(SELECTORS.cardSalary)) || undefined,
+      city: textOf(element.querySelector(SELECTORS.cardArea)) || undefined,
+      experienceText: pickExperience(tags),
+      educationText: pickEducation(tags),
+      activeText: activeText || undefined,
+      hrActiveDays: parseActiveDays(activeText),
+      tags,
+      jobType: pickJobType(tags),
+      bossContacted,
+      url: new URL(href, 'https://www.zhipin.com').toString(),
+      source,
+    });
+    seen.add(jobId);
+  }
+  return cards;
+}
+
+export function extractJobDetail(root: ParentNode, card: JobCard, now: number): JobDetail | null {
+  const container = root.querySelector(SELECTORS.detailRoot);
+  if (!container) return null;
+  const jd = textOf(container.querySelector(SELECTORS.detailJd)) || textOf(root.querySelector(SELECTORS.detailJd));
+  if (!jd) return null;
+  const tags = textsOf(container.querySelectorAll(SELECTORS.detailTags));
+  const activeText = textOf(container.querySelector(SELECTORS.detailHrActive)) || card.activeText;
+  return {
+    ...card,
+    title: textOf(container.querySelector(SELECTORS.detailTitle)) || card.title,
+    company: textOf(container.querySelector(SELECTORS.detailCompany)) || card.company,
+    salaryText: textOf(container.querySelector(SELECTORS.detailSalary)) || card.salaryText,
+    city: textOf(container.querySelector(SELECTORS.detailArea)) || card.city,
+    location: textOf(container.querySelector(SELECTORS.detailArea)) || card.city,
+    experienceText: pickExperience(tags) ?? card.experienceText,
+    educationText: pickEducation(tags) ?? card.educationText,
+    jobType: pickJobType(tags) ?? card.jobType ?? null,
+    activeText: activeText || undefined,
+    hrActiveDays: parseActiveDays(activeText) ?? card.hrActiveDays ?? null,
+    hrName: textOf(container.querySelector(SELECTORS.detailHrName)) || card.hrName,
+    tags: tags.length > 0 ? tags : card.tags,
+    bossContacted: card.bossContacted || /继续沟通|已沟通/.test(rootText(root)),
+    jd,
+    jdHash: hashText(jd),
+    fetchedAt: now,
+  };
+}
+
+export function findGreetButton(root: ParentNode): HTMLElement | null {
+  return root.querySelector<HTMLElement>(SELECTORS.greetButton);
+}
+
+export function detectGreetSuccess(
+  root: ParentNode,
+  _jobId: string,
+): { success: boolean; evidence: string } {
+  const button = findGreetButton(root);
+  const text = textOf(button);
+  if (text.includes('继续沟通') || text.includes('已沟通')) {
+    return { success: true, evidence: `按钮状态：${text}` };
+  }
+  return { success: false, evidence: text ? `按钮状态：${text}` : '未找到打招呼按钮' };
+}
+
+export function detectRiskSignal(root: ParentNode, url?: string): RiskSignal | null {
+  const riskElement = root.querySelector(SELECTORS.risk);
+  if (riskElement) {
+    return {
+      code: 'captcha',
+      message: `检测到安全验证页面：${textOf(riskElement) || '验证页面'}`,
+    };
+  }
+  const text = rootText(root);
+  if (/操作过于频繁|访问过于频繁|请求过于频繁/.test(text)) {
+    return { code: 'rate_limit', message: '检测到操作频繁提示，请暂停后人工确认' };
+  }
+  if (/请先登录|登录已失效|重新登录/.test(text) || (url && /\/web\/user|\/login/.test(url))) {
+    return { code: 'login_required', message: 'BOSS 登录已失效，请重新登录' };
+  }
+  return null;
+}
