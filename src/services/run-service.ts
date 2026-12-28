@@ -1,0 +1,144 @@
+import type { AiClient } from '@/core/ai-client';
+import { RiskControlError, type BossAdapter } from '@/boss/adapter';
+import { createEmptyCounters } from '@/core/defaults';
+import { newId } from '@/core/ids';
+import type {
+  AiConfig,
+  RunControl,
+  RunMode,
+  RunProgressEvent,
+  RunRecord,
+  RunSource,
+} from '@/core/types';
+import type { Repositories } from '@/storage/repositories';
+import { loadSettings, type KeyValueStore } from '@/storage/settings';
+import { DeliveryService } from './delivery-service';
+import { EvaluationService } from './evaluation-service';
+import { ScreeningService } from './screening-service';
+
+export interface RunServiceDeps {
+  adapter: BossAdapter;
+  createAiClient: (config: AiConfig) => AiClient;
+  repos: Repositories;
+  settingsStore: KeyValueStore;
+  now: () => number;
+  sleep: (ms: number) => Promise<void>;
+  random: () => number;
+  onProgress?: (event: RunProgressEvent) => void;
+}
+
+export class RunService {
+  constructor(private readonly deps: RunServiceDeps) {}
+
+  async start(
+    input: { mode: RunMode; source: RunSource },
+    control: RunControl = { stopped: false },
+    onRunCreated?: (run: RunRecord) => void,
+  ): Promise<RunRecord> {
+    const { repos, settingsStore, now, onProgress } = this.deps;
+    const settings = await loadSettings(settingsStore);
+    const profile = await repos.ensureDefaultProfile();
+    const ability = await repos.getCurrentAbilityProfile(profile.id);
+    const criteria = await repos.getCurrentCriteria(profile.id);
+
+    if (!ability) throw new Error('请先上传并解析简历');
+    if (!criteria || !criteria.confirmed) throw new Error('请先确认并保存筛选条件');
+    if (!settings.ai.baseUrl.trim() || !settings.ai.apiKey.trim() || !settings.ai.model.trim()) {
+      throw new Error('请先配置 AI 模型');
+    }
+
+    const run: RunRecord = {
+      id: newId('run'),
+      profileId: profile.id,
+      mode: input.mode,
+      source: input.source,
+      status: 'running',
+      phase: 'screening',
+      startedAt: now(),
+      endedAt: null,
+      error: null,
+      snapshot: {
+        abilityVersion: ability.version,
+        criteriaVersion: criteria.version,
+        scoreThreshold: criteria.data.scoreThreshold,
+        minConfidence: criteria.data.minConfidence,
+        safety: settings.safety,
+        dedupe: settings.dedupe,
+        ai: { baseUrl: settings.ai.baseUrl, model: settings.ai.model },
+      },
+      checkpoint: null,
+      counters: createEmptyCounters(),
+    };
+
+    await repos.saveRun(run);
+    onRunCreated?.(run);
+    onProgress?.({
+      runId: run.id,
+      phase: run.phase,
+      status: run.status,
+      counters: { ...run.counters },
+    });
+
+    const ai = this.deps.createAiClient(settings.ai);
+    const evaluation = new EvaluationService({
+      ai,
+      store: repos,
+      now,
+    });
+    const screening = new ScreeningService({
+      adapter: this.deps.adapter,
+      evaluation,
+      repos,
+      now,
+      sleep: this.deps.sleep,
+      onProgress,
+    });
+    const delivery = new DeliveryService({
+      adapter: this.deps.adapter,
+      repos,
+      evaluation,
+      now,
+      sleep: this.deps.sleep,
+      random: this.deps.random,
+      onProgress,
+    });
+
+    try {
+      await screening.run(run, ability, criteria, settings, control);
+      if (run.status === 'running' && input.mode === 'apply' && !control.stopped) {
+        run.phase = 'delivery';
+        await repos.saveRun(run);
+        onProgress?.({
+          runId: run.id,
+          phase: run.phase,
+          status: run.status,
+          counters: { ...run.counters },
+        });
+        await delivery.deliverQueue(run, ability, criteria, settings, control);
+      }
+    } catch (error) {
+      run.status = 'paused';
+      run.phase = error instanceof RiskControlError ? 'risk_paused' : 'error';
+      run.error = error instanceof Error ? error.message : String(error);
+    }
+
+    if (run.status === 'running') {
+      run.status = control.stopped ? 'stopped' : 'completed';
+      run.phase = control.stopped
+        ? 'stopped'
+        : run.phase === 'limit_reached'
+          ? 'limit_reached'
+          : 'done';
+    }
+    run.endedAt = now();
+    await repos.saveRun(run);
+    onProgress?.({
+      runId: run.id,
+      phase: run.phase,
+      status: run.status,
+      counters: { ...run.counters },
+      message: run.error ?? undefined,
+    });
+    return run;
+  }
+}

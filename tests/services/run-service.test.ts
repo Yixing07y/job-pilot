@@ -1,0 +1,241 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AiClient } from '@/core/ai-client';
+import { RiskControlError, type BossAdapter } from '@/boss/adapter';
+import { DEFAULT_PROFILE_ID } from '@/core/constants';
+import {
+  DEFAULT_SETTINGS,
+  EMPTY_ABILITY_PROFILE,
+  EMPTY_CRITERIA,
+} from '@/core/defaults';
+import type {
+  AiEvaluation,
+  GreetOutcome,
+  JobCard,
+  JobDetail,
+  RunMode,
+  RunSource,
+} from '@/core/types';
+import { deleteAppDb, openAppDb } from '@/storage/db';
+import { Repositories } from '@/storage/repositories';
+import { createMemoryStore, saveSettings } from '@/storage/settings';
+import { RunService } from '@/services/run-service';
+
+const now = 1_800_000_000_000;
+const dbs: Array<{ close(): void }> = [];
+const dbNames: string[] = [];
+
+afterEach(async () => {
+  for (const db of dbs.splice(0)) db.close();
+  for (const name of dbNames.splice(0)) await deleteAppDb(name);
+});
+
+function passEval(): AiEvaluation {
+  return {
+    direction: '后端开发',
+    score: 90,
+    confidence: 'high',
+    matched: ['Java'],
+    gaps: [],
+    evidence: [{ field: 'jd', quote: '负责 Java 后端开发' }],
+    risk_flags: [],
+    reason: '匹配',
+  };
+}
+
+const card: JobCard = {
+  jobId: 'job-1',
+  title: 'Java 后端开发工程师',
+  company: '甲公司',
+  hrId: 'hr-1',
+  hrName: '张三',
+  salaryText: '15-25K',
+  city: '杭州',
+  experienceText: '1-3年',
+  educationText: '本科',
+  hrActiveDays: 0,
+  tags: ['1-3年', '本科', '全职'],
+  jobType: '全职',
+  bossContacted: false,
+  url: 'https://www.zhipin.com/job_detail/job-1.html',
+  source: 'search',
+};
+
+const detail: JobDetail = {
+  ...card,
+  jd: '负责 Java 后端开发，1-3年经验，本科及以上学历。',
+  jdHash: 'jd-1',
+  fetchedAt: now,
+};
+
+class FakeAdapter implements BossAdapter {
+  constructor(
+    public cards: JobCard[] = [card],
+    public detailMap: Record<string, JobDetail> = { 'job-1': detail },
+    public risk = false,
+    public greetResult: GreetOutcome = {
+      result: { status: 'applied', evidence: '按钮状态：继续沟通' },
+      risk: null,
+    },
+  ) {}
+  greetCalls = 0;
+  async selfCheck() {
+    return { ok: true, issues: [], url: 'https://www.zhipin.com/' };
+  }
+  async search(): Promise<JobCard[]> {
+    if (this.risk) throw new RiskControlError('captcha', '安全验证');
+    return this.cards;
+  }
+  async scanRecommend(): Promise<JobCard[]> {
+    if (this.risk) throw new RiskControlError('captcha', '安全验证');
+    return this.cards;
+  }
+  async getDetail(job: JobCard): Promise<JobDetail> {
+    const found = this.detailMap[job.jobId];
+    if (!found) throw new Error('没有详情 fixture');
+    return found;
+  }
+  async greet(): Promise<GreetOutcome> {
+    this.greetCalls += 1;
+    return this.greetResult;
+  }
+  async detectRisk() {
+    return null;
+  }
+}
+
+function makeAi(result: AiEvaluation = passEval()): AiClient {
+  return {
+    completeJson: vi.fn(async () => result) as unknown as AiClient['completeJson'],
+    testConnection: vi.fn(async () => undefined),
+  };
+}
+
+async function setup(options: { ready?: boolean; confirmed?: boolean; aiConfigured?: boolean } = {}) {
+  const name = `run-test-${crypto.randomUUID()}`;
+  dbNames.push(name);
+  const db = await openAppDb(name);
+  dbs.push(db);
+  const repos = new Repositories(db, () => now);
+  await repos.ensureDefaultProfile();
+  if (options.ready !== false) {
+    await repos.saveResume({
+      profileId: DEFAULT_PROFILE_ID,
+      fileName: 'cv.pdf',
+      mime: 'application/pdf',
+      blob: new Blob(['x']),
+      text: 'Java 简历',
+    });
+    await repos.saveAbilityProfile(
+      DEFAULT_PROFILE_ID,
+      'resume-1',
+      { ...EMPTY_ABILITY_PROFILE, skills: ['Java'] },
+      'test-model',
+    );
+  }
+  if (options.confirmed !== false) {
+    await repos.saveCriteria(
+      DEFAULT_PROFILE_ID,
+      {
+        ...EMPTY_CRITERIA,
+        directions: { primary: ['后端开发'], acceptable: [], excluded: [] },
+        searchKeywords: ['Java开发'],
+      },
+      true,
+    );
+  } else {
+    await repos.saveCriteria(
+      DEFAULT_PROFILE_ID,
+      {
+        ...EMPTY_CRITERIA,
+        directions: { primary: ['后端开发'], acceptable: [], excluded: [] },
+        searchKeywords: ['Java开发'],
+      },
+      false,
+    );
+  }
+  const settingsStore = createMemoryStore();
+  await saveSettings(settingsStore, {
+    ...DEFAULT_SETTINGS,
+    ai: {
+      baseUrl: options.aiConfigured === false ? '' : 'https://api.example.com/v1',
+      apiKey: options.aiConfigured === false ? '' : 'sk-test',
+      model: options.aiConfigured === false ? '' : 'test-model',
+      timeoutMs: 60000,
+    },
+  });
+  return { repos, settingsStore };
+}
+
+function makeService(repos: Repositories, settingsStore: ReturnType<typeof createMemoryStore>, adapter: BossAdapter, ai = makeAi()) {
+  return new RunService({
+    adapter,
+    createAiClient: () => ai,
+    repos,
+    settingsStore,
+    now: () => now,
+    sleep: async () => undefined,
+    random: () => 0.5,
+  });
+}
+
+async function start(service: RunService, mode: RunMode, source: RunSource) {
+  return service.start({ mode, source });
+}
+
+describe('RunService', () => {
+  it('runs screen-only flow, saves run and queues passed jobs', async () => {
+    const { repos, settingsStore } = await setup();
+    let createdId = '';
+    const service = makeService(repos, settingsStore, new FakeAdapter());
+    const run = await service.start({ mode: 'screen', source: 'search' }, { stopped: false }, (created) => {
+      createdId = created.id;
+    });
+    expect(createdId).toBe(run.id);
+    expect(run.status).toBe('completed');
+    expect(run.counters.queued).toBe(1);
+    expect((await repos.listRuns())[0]?.status).toBe('completed');
+    expect((await repos.listQueueItems({ status: 'pending' })).map((item) => item.jobId)).toEqual(['job-1']);
+    expect((await repos.getRun(run.id))?.counters.queued).toBe(1);
+  });
+
+  it('drains an existing queue in apply mode', async () => {
+    const { repos, settingsStore } = await setup();
+    const screenAdapter = new FakeAdapter();
+    await start(makeService(repos, settingsStore, screenAdapter), 'screen', 'search');
+
+    const applyAdapter = new FakeAdapter([]);
+    const run = await start(makeService(repos, settingsStore, applyAdapter), 'apply', 'search');
+    expect(applyAdapter.greetCalls).toBe(1);
+    expect(run.status).toBe('completed');
+    expect(run.counters.applied).toBe(1);
+    expect((await repos.listQueueItems({ status: 'applied' })).length).toBe(1);
+    expect((await repos.listAttempts())[0]?.result).toBe('applied');
+  });
+
+  it('pauses the run on a risk-control error and persists the state', async () => {
+    const { repos, settingsStore } = await setup();
+    const service = makeService(repos, settingsStore, new FakeAdapter([card], { 'job-1': detail }, true));
+    const run = await start(service, 'screen', 'search');
+    expect(run.status).toBe('paused');
+    expect(run.phase).toBe('risk_paused');
+    expect(run.error).toContain('安全验证');
+    expect((await repos.getRun(run.id))?.status).toBe('paused');
+  });
+
+  it('rejects preflight when resume, confirmed criteria or AI config is missing', async () => {
+    const noResume = await setup({ ready: false });
+    await expect(
+      start(makeService(noResume.repos, noResume.settingsStore, new FakeAdapter()), 'screen', 'search'),
+    ).rejects.toThrow('请先上传并解析简历');
+
+    const unconfirmed = await setup({ confirmed: false });
+    await expect(
+      start(makeService(unconfirmed.repos, unconfirmed.settingsStore, new FakeAdapter()), 'screen', 'search'),
+    ).rejects.toThrow('请先确认并保存筛选条件');
+
+    const noAi = await setup({ aiConfigured: false });
+    await expect(
+      start(makeService(noAi.repos, noAi.settingsStore, new FakeAdapter()), 'screen', 'search'),
+    ).rejects.toThrow('请先配置 AI 模型');
+  });
+});
