@@ -1,0 +1,36 @@
+export const RUN_STATUS_LABELS: Record<string, string> = {
+  running: '运行中',
+  paused: '已暂停',
+  completed: '已完成',
+  failed: '失败',
+  stopped: '已停止',
+};
+
+export const QUEUE_STATUS_LABELS: Record<string, string> = {
+  pending: '待投',
+  delivering: '投递中',
+  applied: '已投递',
+  unknown: '结果未知',
+  failed: '失败',
+};
+
+export const STAGE_LABELS: Record<string, string> = {
+  coarse: '卡片粗筛',
+  detail: '详情获取',
+  hard_gate: '硬门槛',
+  ai: 'AI 复筛',
+  queue: '队列',
+  manual: '手动跟进',
+  delivery: '投递',
+};
+
+export function formatTime(timestamp: number | null | undefined): string {
+  if (!timestamp) return '—';
+  const date = new Date(timestamp);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function shortText(text: string, max = 80): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
