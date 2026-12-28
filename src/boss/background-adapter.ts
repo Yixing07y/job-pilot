@@ -1,0 +1,95 @@
+import type { BossAdapter } from './adapter';
+import { RiskControlError } from './adapter';
+import type {
+  AdapterSelfCheck,
+  GreetOutcome,
+  JobCard,
+  JobDetail,
+  RiskSignal,
+  SearchQuery,
+} from '@/core/types';
+import type {
+  ContentDataMap,
+  ContentRequest,
+  RpcResult,
+} from '@/messaging/protocol';
+import { buildRecommendUrl, buildSearchUrl } from './search-urls';
+
+export interface TabApi {
+  ensureTab(): Promise<number>;
+  navigate(tabId: number, url: string): Promise<void>;
+  send(tabId: number, request: ContentRequest): Promise<RpcResult<unknown>>;
+}
+
+export class BossTabAdapter implements BossAdapter {
+  private tabId: number | null = null;
+
+  constructor(private readonly tabs: TabApi) {}
+
+  private async getTabId(): Promise<number> {
+    if (this.tabId == null) {
+      this.tabId = await this.tabs.ensureTab();
+    }
+    return this.tabId;
+  }
+
+  private async call<T>(request: ContentRequest): Promise<T> {
+    const tabId = await this.getTabId();
+    const result = await this.tabs.send(tabId, request);
+    if (!result.ok) throw new Error(result.error);
+    return result.data as T;
+  }
+
+  private throwIfRisk(risk: RiskSignal | null): void {
+    if (risk) throw new RiskControlError(risk.code, risk.message);
+  }
+
+  async selfCheck(): Promise<AdapterSelfCheck> {
+    return this.call<ContentDataMap['selfCheck']>({ command: 'selfCheck' });
+  }
+
+  async search(query: SearchQuery, maxCandidates: number): Promise<JobCard[]> {
+    const tabId = await this.getTabId();
+    await this.tabs.navigate(tabId, buildSearchUrl(query));
+    const data = await this.call<ContentDataMap['scanList']>({
+      command: 'scanList',
+      source: 'search',
+      maxCandidates,
+    });
+    this.throwIfRisk(data.risk);
+    return data.jobs;
+  }
+
+  async scanRecommend(maxCandidates: number): Promise<JobCard[]> {
+    const tabId = await this.getTabId();
+    await this.tabs.navigate(tabId, buildRecommendUrl());
+    const data = await this.call<ContentDataMap['scanList']>({
+      command: 'scanList',
+      source: 'recommend',
+      maxCandidates,
+    });
+    this.throwIfRisk(data.risk);
+    return data.jobs;
+  }
+
+  async getDetail(card: JobCard): Promise<JobDetail> {
+    const data = await this.call<ContentDataMap['extractDetail']>({ command: 'extractDetail', card });
+    this.throwIfRisk(data.risk);
+    if (!data.detail) {
+      throw new Error(data.reason ?? '未能获取岗位详情');
+    }
+    return data.detail;
+  }
+
+  async greet(job: JobDetail): Promise<GreetOutcome> {
+    const tabId = await this.getTabId();
+    await this.tabs.navigate(tabId, job.url);
+    const data = await this.call<ContentDataMap['greet']>({ command: 'greet', job });
+    return data;
+  }
+
+  async detectRisk(): Promise<RiskSignal | null> {
+    const data = await this.call<ContentDataMap['detectRisk']>({ command: 'detectRisk' });
+    return data.risk;
+  }
+}
