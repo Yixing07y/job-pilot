@@ -210,6 +210,33 @@ describe('DeliveryService', () => {
     expect((await repos.listAttempts())[0]?.result).toBe('unknown');
   });
 
+  it('re-checks company/title dedupe before each greet', async () => {
+    const { repos, ability, criteria } = await setupRepos();
+    await seedQueuedJob(repos, ability, criteria, 'job-a');
+    await seedQueuedJob(repos, ability, criteria, 'job-b');
+    const greet = vi.fn(async () => ({
+      result: { status: 'applied' as const, evidence: '按钮状态：继续沟通' },
+      risk: null,
+    }));
+    const run = makeRun(ability, criteria);
+    const service = new DeliveryService({
+      adapter: { greet },
+      repos,
+      evaluation: unusedEvaluator,
+      now: () => now,
+      sleep: vi.fn(async () => undefined),
+      random: () => 0.5,
+    });
+    await service.deliverQueue(run, ability, criteria, DEFAULT_SETTINGS);
+    expect(greet).toHaveBeenCalledTimes(1);
+    expect(run.counters.applied).toBe(1);
+    expect(run.counters.failed).toBe(1);
+    expect((await repos.listQueueItems()).map((item) => item.status)).toEqual([
+      'applied',
+      'failed',
+    ]);
+  });
+
   it('re-evaluates stale queue items and does not greet when no longer passing', async () => {
     const { repos, ability, criteria } = await setupRepos();
     const { item, evaluation } = await seedQueuedJob(repos, ability, criteria, 'job-3', {

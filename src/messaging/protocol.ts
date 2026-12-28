@@ -81,6 +81,7 @@ export type BackgroundRequest =
       };
     }
   | { type: 'REEVALUATE_JOB'; jobId: string }
+  | { type: 'RESOLVE_UNKNOWN'; queueItemId: string; resolution: 'applied' | 'not_delivered' }
   | { type: 'RUN_SELF_CHECK' }
   | { type: 'CLEAR_DATA' };
 
@@ -93,6 +94,7 @@ export interface BackgroundDataMap {
   GET_SETTINGS: SettingsView;
   SAVE_SETTINGS: SettingsView;
   REEVALUATE_JOB: { status: 'queued' | 'manual_followup' | 'rejected' | 'error'; reason: string };
+  RESOLVE_UNKNOWN: { resolved: true };
   RUN_SELF_CHECK: AdapterSelfCheck;
   CLEAR_DATA: { cleared: true };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatTime, shortText } from '@/ui/format';
+import { applyConfirmationText, formatTime, shortText } from '@/ui/format';
 
 describe('format helpers', () => {
   it('formats timestamps in local time', () => {
@@ -10,5 +10,13 @@ describe('format helpers', () => {
   it('shortens long text with ellipsis', () => {
     expect(shortText('abcdef', 3)).toBe('abc…');
     expect(shortText('abc', 10)).toBe('abc');
+  });
+
+  it('formats apply confirmation with per-run cap and remaining daily quota', () => {
+    const text = applyConfirmationText({ pendingCount: 5, perRunCap: 20, dailyCap: 40, deliveredToday: 12 });
+    expect(text).toContain('5 个待投岗位');
+    expect(text).toContain('单轮上限：20');
+    expect(text).toContain('12/40');
+    expect(text).toContain('剩余额度：28');
   });
 });

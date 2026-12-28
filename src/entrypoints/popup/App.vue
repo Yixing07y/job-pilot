@@ -5,13 +5,16 @@ import { DEFAULT_PROFILE_ID } from '@/core/constants';
 import type { RunSource } from '@/core/types';
 import type { RunStatusView } from '@/messaging/protocol';
 import { backgroundApi } from '@/ui/background-client';
-import { formatTime, RUN_STATUS_LABELS } from '@/ui/format';
+import { applyConfirmationText, formatTime, RUN_STATUS_LABELS } from '@/ui/format';
 import { getRepos } from '@/ui/repos';
 
 const source = ref<RunSource>('search');
 const status = ref<RunStatusView | null>(null);
 const error = ref('');
 const pendingCount = ref(0);
+const perRunCap = ref(0);
+const dailyCap = ref(0);
+const deliveredToday = ref(0);
 const ready = ref({ profile: false, criteria: false, model: false });
 let timer: number | undefined;
 
@@ -34,12 +37,18 @@ async function refresh(): Promise<void> {
       repos.getCurrentCriteria(DEFAULT_PROFILE_ID),
       repos.listQueueItems({ profileId: DEFAULT_PROFILE_ID, status: 'pending' }),
     ]);
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    deliveredToday.value = await repos.countDeliveredSince(startOfDay.getTime());
+    perRunCap.value = settings.safety.perRunCap;
+    dailyCap.value = settings.safety.dailyCap;
     ready.value = {
       profile: Boolean(ability),
       criteria: Boolean(criteria?.confirmed),
       model: Boolean(settings.ai.baseUrl && settings.ai.model && settings.ai.hasApiKey),
     };
     pendingCount.value = pending.length;
+    error.value = '';
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : String(reason);
   }
@@ -49,7 +58,12 @@ async function start(mode: 'screen' | 'apply'): Promise<void> {
   error.value = '';
   if (mode === 'apply') {
     const confirmed = window.confirm(
-      `将处理 ${pendingCount.value} 个待投岗位，并自动投递本轮通过岗位。是否继续？`,
+      applyConfirmationText({
+        pendingCount: pendingCount.value,
+        perRunCap: perRunCap.value,
+        dailyCap: dailyCap.value,
+        deliveredToday: deliveredToday.value,
+      }),
     );
     if (!confirmed) return;
   }
@@ -72,7 +86,7 @@ async function stop(): Promise<void> {
 }
 
 function openDashboard(): void {
-  void browser.tabs.create({ url: browser.runtime.getURL('/dashboard.html' as never) });
+  void browser.tabs.create({ url: browser.runtime.getURL('/dashboard.html') });
 }
 
 onMounted(() => {
@@ -97,6 +111,7 @@ onUnmounted(() => {
       <span :class="['pill', ready.criteria ? 'pill-ok' : 'pill-bad']">条件确认</span>
       <span :class="['pill', ready.model ? 'pill-ok' : 'pill-bad']">AI 配置</span>
       <span class="pill pill-info">待投 {{ pendingCount }}</span>
+      <span class="pill pill-info">今日已投 {{ deliveredToday }}/{{ dailyCap }}</span>
     </section>
 
     <label class="field">

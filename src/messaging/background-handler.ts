@@ -156,6 +156,9 @@ export function createBackgroundHandler(deps: BackgroundHandlerDeps) {
       }
       case 'RUN_SELF_CHECK':
         return deps.adapter.selfCheck();
+      case 'RESOLVE_UNKNOWN':
+        await deps.repos.resolveUnknownQueueItem(request.queueItemId, request.resolution);
+        return { resolved: true };
       case 'CLEAR_DATA': {
         const status = await deps.controller.getRunStatus();
         if (status.starting || status.activeRun?.status === 'running') {

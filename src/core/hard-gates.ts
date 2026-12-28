@@ -5,7 +5,6 @@ import {
   extractMinYearsFromJd,
   normalizeExpLabel,
   normalizeText,
-  parseActiveDays,
   parseEducationRequired,
   parseSalaryMinK,
 } from './normalize';

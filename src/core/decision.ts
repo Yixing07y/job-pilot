@@ -10,12 +10,19 @@ const CONFIDENCE_RANK: Record<Confidence, number> = {
 export function isDirectionAllowed(direction: string, criteria: CriteriaData): boolean {
   const actual = normalizeDirection(direction);
   const excluded = criteria.directions.excluded.map(normalizeDirection);
-  if (excluded.includes(actual)) return false;
+  if (excluded.some((item) => item.length > 0 && (actual === item || actual.includes(item)))) {
+    return false;
+  }
   const allowed = [
     ...criteria.directions.primary,
     ...criteria.directions.acceptable,
   ].map(normalizeDirection);
-  return allowed.includes(actual);
+  return allowed.some(
+    (item) =>
+      item.length > 0 &&
+      (actual === item ||
+        (actual.length >= 2 && item.length >= 2 && (actual.includes(item) || item.includes(actual)))),
+  );
 }
 
 export function decideEvaluation(input: {

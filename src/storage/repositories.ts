@@ -3,6 +3,7 @@ import { DEFAULT_PROFILE_ID, PROMPT_VERSION } from '@/core/constants';
 import { addCompanyTitleContact, type DedupeContext } from '@/core/dedupe';
 import { hashText } from '@/core/hash';
 import { newId } from '@/core/ids';
+import { companyTitleKeyFor } from '@/core/normalize';
 import type {
   AbilityProfileData,
   AbilityProfileRecord,
@@ -201,6 +202,62 @@ export class Repositories {
 
   async removeQueueItem(id: string): Promise<void> {
     await this.db.delete('queue_items', id);
+  }
+
+  async reconcileDeliveringItems(now = this.now()): Promise<number> {
+    const items = await this.db.getAll('queue_items');
+    let count = 0;
+    for (const item of items.filter((candidate) => candidate.status === 'delivering')) {
+      await this.db.put('queue_items', { ...item, status: 'unknown', updatedAt: now });
+      const job = await this.db.get('jobs', item.jobId);
+      await this.db.put('application_attempts', {
+        id: newId('attempt'),
+        jobId: item.jobId,
+        queueItemId: item.id,
+        runId: item.fromRunId,
+        startedAt: item.updatedAt,
+        finishedAt: now,
+        result: 'unknown',
+        evidence: '扩展后台重启，投递结果未知，请人工核对',
+        errorCode: 'SW_RESTART',
+        durationMs: Math.max(0, now - item.updatedAt),
+        companyTitleKey: job ? companyTitleKeyFor(job.company, job.title) : '',
+      });
+      count += 1;
+    }
+    return count;
+  }
+
+  async resolveUnknownQueueItem(
+    queueItemId: string,
+    resolution: 'applied' | 'not_delivered',
+  ): Promise<void> {
+    const item = await this.db.get('queue_items', queueItemId);
+    if (!item) throw new Error('队列项不存在');
+    if (item.status !== 'unknown') throw new Error('只能处理结果未知的队列项');
+    const timestamp = this.now();
+    if (resolution === 'applied') {
+      await this.db.put('queue_items', { ...item, status: 'applied', updatedAt: timestamp });
+      return;
+    }
+
+    await this.db.put('queue_items', { ...item, status: 'failed', updatedAt: timestamp });
+    const attempts = await this.db.getAll('application_attempts');
+    for (const attempt of attempts.filter(
+      (candidate) => candidate.queueItemId === queueItemId && candidate.result === 'unknown',
+    )) {
+      await this.db.put('application_attempts', {
+        ...attempt,
+        result: 'failed',
+        evidence: `${attempt.evidence ?? '投递结果未知'}（人工标记未投递）`,
+      });
+    }
+    const contacts = await this.db.getAll('contacted_hrs');
+    for (const contact of contacts.filter(
+      (candidate) => candidate.jobId === item.jobId && candidate.source === 'plugin',
+    )) {
+      await this.db.delete('contacted_hrs', contact.hrKey);
+    }
   }
 
   async addManualFollowup(input: {

@@ -46,6 +46,13 @@ export const backgroundApi = {
   reevaluateJob(jobId: string) {
     return call<BackgroundDataMap['REEVALUATE_JOB']>({ type: 'REEVALUATE_JOB', jobId });
   },
+  resolveUnknown(queueItemId: string, resolution: 'applied' | 'not_delivered') {
+    return call<BackgroundDataMap['RESOLVE_UNKNOWN']>({
+      type: 'RESOLVE_UNKNOWN',
+      queueItemId,
+      resolution,
+    });
+  },
   selfCheck() {
     return call<BackgroundDataMap['RUN_SELF_CHECK']>({ type: 'RUN_SELF_CHECK' });
   },

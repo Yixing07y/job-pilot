@@ -30,7 +30,9 @@ describe('decision', () => {
   it('treats primary/acceptable as allowed and excluded as not allowed', () => {
     expect(isDirectionAllowed('Java 开发', criteria)).toBe(true);
     expect(isDirectionAllowed('全栈开发', criteria)).toBe(true);
+    expect(isDirectionAllowed('后端开发（Java方向）', criteria)).toBe(true);
     expect(isDirectionAllowed('销售', criteria)).toBe(false);
+    expect(isDirectionAllowed('销售顾问', criteria)).toBe(false);
     expect(isDirectionAllowed('教师', criteria)).toBe(false);
   });
 

@@ -34,3 +34,13 @@ export function formatTime(timestamp: number | null | undefined): string {
 export function shortText(text: string, max = 80): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
+
+export function applyConfirmationText(input: {
+  pendingCount: number;
+  perRunCap: number;
+  dailyCap: number;
+  deliveredToday: number;
+}): string {
+  const remaining = Math.max(0, input.dailyCap - input.deliveredToday);
+  return `将处理 ${input.pendingCount} 个待投岗位，并自动投递本轮通过岗位。\n单轮上限：${input.perRunCap}；今日已投：${input.deliveredToday}/${input.dailyCap}，剩余额度：${remaining}。\n是否继续？`;
+}

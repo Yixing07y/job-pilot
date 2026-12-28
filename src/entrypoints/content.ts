@@ -79,6 +79,21 @@ async function handleRequest(request: ContentRequest): Promise<unknown> {
 export default defineContentScript({
   matches: ['https://www.zhipin.com/*', 'https://*.zhipin.com/*'],
   main() {
+    const connectKeepalive = () => {
+      const port = browser.runtime.connect({ name: 'resume-sender-keepalive' });
+      const timer = window.setInterval(() => {
+        try {
+          port.postMessage('ping');
+        } catch {
+          // The service worker may be restarting; the next message reconnects it.
+        }
+      }, 20000);
+      port.onDisconnect.addListener(() => {
+        window.clearInterval(timer);
+      });
+    };
+    connectKeepalive();
+
     browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (!message || message.channel !== CONTENT_CHANNEL) return;
       handleRequest(message.request as ContentRequest)

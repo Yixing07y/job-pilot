@@ -68,6 +68,7 @@ const detail: JobDetail = {
 };
 
 class FakeAdapter implements BossAdapter {
+  selfCheckOk = true;
   constructor(
     public cards: JobCard[] = [card],
     public detailMap: Record<string, JobDetail> = { 'job-1': detail },
@@ -79,7 +80,11 @@ class FakeAdapter implements BossAdapter {
   ) {}
   greetCalls = 0;
   async selfCheck() {
-    return { ok: true, issues: [], url: 'https://www.zhipin.com/' };
+    return {
+      ok: this.selfCheckOk,
+      issues: this.selfCheckOk ? [] : ['页面结构异常'],
+      url: 'https://www.zhipin.com/',
+    };
   }
   async search(): Promise<JobCard[]> {
     if (this.risk) throw new RiskControlError('captcha', '安全验证');
@@ -220,6 +225,14 @@ describe('RunService', () => {
     expect(run.phase).toBe('risk_paused');
     expect(run.error).toContain('安全验证');
     expect((await repos.getRun(run.id))?.status).toBe('paused');
+  });
+
+  it('rejects preflight when the BOSS page self-check fails', async () => {
+    const { repos, settingsStore } = await setup();
+    const adapter = new FakeAdapter();
+    adapter.selfCheckOk = false;
+    const service = makeService(repos, settingsStore, adapter);
+    await expect(start(service, 'screen', 'search')).rejects.toThrow('BOSS 页面自检失败');
   });
 
   it('rejects preflight when resume, confirmed criteria or AI config is missing', async () => {

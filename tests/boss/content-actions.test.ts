@@ -108,6 +108,51 @@ describe('content actions', () => {
     expect(result.detail?.jd).toBe('负责 Java 后端服务开发。');
   });
 
+  it('does not reuse a detail panel from a different job with the same title', async () => {
+    const doc = new DOMParser().parseFromString(
+      `<div id="wrap">
+        <a class="job-card-wrapper" href="/job_detail/job-a.html">
+          <span class="job-name">Java开发工程师</span><span class="company-name">A公司</span>
+        </a>
+        <a class="job-card-wrapper" href="/job_detail/job-b.html">
+          <span class="job-name">Java开发工程师</span><span class="company-name">B公司</span>
+        </a>
+        <div class="job-detail-box">
+          <span class="job-name">Java开发工程师</span>
+          <span class="company-name">B公司</span>
+          <div class="job-sec-text">B 公司的 JD</div>
+        </div>
+      </div>`,
+      'text/html',
+    );
+    const linkA = doc.querySelector('a[href="/job_detail/job-a.html"]');
+    linkA?.addEventListener('click', () => {
+      const box = doc.querySelector('.job-detail-box');
+      if (box) {
+        box.innerHTML =
+          '<span class="job-name">Java开发工程师</span><span class="company-name">A公司</span><div class="job-sec-text">A 公司的 JD</div>';
+      }
+    });
+    let clock = 0;
+    const cardA: JobCard = {
+      ...card(),
+      jobId: 'job-a',
+      title: 'Java开发工程师',
+      company: 'A公司',
+      url: 'https://www.zhipin.com/job_detail/job-a.html',
+    };
+    const result = await openDetailInPage(doc, cardA, {
+      now: () => clock,
+      wait: async () => {
+        clock += 1;
+      },
+      timeoutMs: 5,
+      pollMs: 1,
+    });
+    expect(result.detail?.company).toBe('A公司');
+    expect(result.detail?.jd).toBe('A 公司的 JD');
+  });
+
   it('greets successfully when button changes to 继续沟通', async () => {
     const doc = fixture('detail.html');
     const button = doc.querySelector('.op-btn-chat');

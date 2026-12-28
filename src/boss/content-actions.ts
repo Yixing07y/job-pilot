@@ -89,9 +89,14 @@ function findCardElement(doc: Document, jobId: string): HTMLElement | null {
   return null;
 }
 
-function detailMatchesCard(detail: JobDetail | null, card: JobCard): boolean {
-  if (!detail) return false;
-  return detail.title.includes(card.title) || card.title.includes(detail.title);
+function detailPanelMatchesCard(doc: Document, card: JobCard): boolean {
+  const container = doc.querySelector(SELECTORS.detailRoot);
+  if (!container) return false;
+  const title = normalize(container.querySelector(SELECTORS.detailTitle)?.textContent ?? '').toLowerCase();
+  const company = normalize(container.querySelector(SELECTORS.detailCompany)?.textContent ?? '').toLowerCase();
+  if (!title || title !== normalize(card.title).toLowerCase()) return false;
+  if (card.company && company && company !== normalize(card.company).toLowerCase()) return false;
+  return true;
 }
 
 export async function openDetailInPage(
@@ -104,9 +109,9 @@ export async function openDetailInPage(
     return { detail: null, reason: initialRisk.message, risk: initialRisk };
   }
 
-  const existing = extractJobDetail(doc, card, options.now());
-  if (detailMatchesCard(existing, card)) {
-    return { detail: existing, risk: null };
+  if (detailPanelMatchesCard(doc, card)) {
+    const existing = extractJobDetail(doc, card, options.now());
+    if (existing) return { detail: existing, risk: null };
   }
 
   const target = findCardElement(doc, card.jobId);
@@ -121,9 +126,9 @@ export async function openDetailInPage(
   while (options.now() <= deadline) {
     const risk = detectRiskSignal(doc, documentUrl(doc));
     if (risk) return { detail: null, reason: risk.message, risk };
-    const detail = extractJobDetail(doc, card, options.now());
-    if (detailMatchesCard(detail, card)) {
-      return { detail, risk: null };
+    if (detailPanelMatchesCard(doc, card)) {
+      const detail = extractJobDetail(doc, card, options.now());
+      if (detail) return { detail, risk: null };
     }
     await options.wait(pollMs);
   }

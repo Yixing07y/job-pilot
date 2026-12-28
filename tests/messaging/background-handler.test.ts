@@ -153,4 +153,22 @@ describe('createBackgroundHandler', () => {
     await handler({ type: 'GET_RUN_STATUS' });
     expect(controller.getRunStatus).toHaveBeenCalled();
   });
+
+  it('resolves an unknown queue item through the repository', async () => {
+    const { handler, repos } = await setupDeps();
+    const item = await repos.addQueueItem({
+      jobId: 'job-unknown',
+      profileId: DEFAULT_PROFILE_ID,
+      fromRunId: 'run-unknown',
+      evaluationId: 'eval-unknown',
+    });
+    await repos.updateQueueItemStatus(item!.id, 'unknown');
+    const result = await handler({
+      type: 'RESOLVE_UNKNOWN',
+      queueItemId: item!.id,
+      resolution: 'applied',
+    });
+    expect(result).toEqual({ ok: true, data: { resolved: true } });
+    expect((await repos.listQueueItems())[0]?.status).toBe('applied');
+  });
 });

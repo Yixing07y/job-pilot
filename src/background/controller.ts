@@ -25,12 +25,16 @@ export class BackgroundController {
   ) {}
 
   async init(): Promise<void> {
+    const reconciled = await this.deps.repos.reconcileDeliveringItems(this.deps.now());
     const runs = await this.deps.repos.listRuns();
     for (const run of runs) {
       if (run.status !== 'running') continue;
       run.status = 'paused';
       run.phase = 'interrupted';
-      run.error = '扩展后台被重启，任务已暂停；请重新开始，已处理岗位不会重复';
+      run.error =
+        reconciled > 0
+          ? `扩展后台被重启，任务已暂停；有 ${reconciled} 个投递结果未知，请人工核对后再开始`
+          : '扩展后台被重启，任务已暂停；请重新开始，已处理岗位不会重复';
       run.endedAt = this.deps.now();
       await this.deps.repos.saveRun(run);
     }

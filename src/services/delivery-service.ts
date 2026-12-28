@@ -1,4 +1,5 @@
 import { PROMPT_VERSION } from '@/core/constants';
+import { checkDedupe } from '@/core/dedupe';
 import { newId } from '@/core/ids';
 import { companyTitleKeyFor, hrKeyFor } from '@/core/normalize';
 import type {
@@ -157,6 +158,24 @@ export class DeliveryService {
         });
         run.counters.manualFollowup += 1;
         await recordItem(job, 'queue', 'manual_followup', '已与该 HR 沟通，需手动跟进');
+        await persist();
+        continue;
+      }
+
+      const dedupeContext = await repos.buildDedupeContext({
+        profileId: run.profileId,
+        companyTitleWindowDays: settings.dedupe.companyTitleWindowDays,
+        abilityVersion: ability.version,
+        criteriaVersion: criteria.version,
+        promptVersion: PROMPT_VERSION,
+      });
+      dedupeContext.activeJobIds.delete(job.jobId);
+      dedupeContext.evaluatedJobIds.delete(job.jobId);
+      const dedupeResult = checkDedupe(job, dedupeContext, now());
+      if (dedupeResult.duplicate) {
+        await repos.updateQueueItemStatus(item.id, 'failed');
+        run.counters.failed += 1;
+        await recordItem(job, 'queue', 'failed', `投递前去重跳过：${dedupeResult.reason ?? '重复岗位'}`);
         await persist();
         continue;
       }

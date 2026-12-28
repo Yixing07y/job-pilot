@@ -46,6 +46,10 @@ export class RunService {
     if (!settings.ai.baseUrl.trim() || !settings.ai.apiKey.trim() || !settings.ai.model.trim()) {
       throw new Error('请先配置 AI 模型');
     }
+    const selfCheck = await this.deps.adapter.selfCheck();
+    if (!selfCheck.ok) {
+      throw new Error(`BOSS 页面自检失败：${selfCheck.issues.join('；') || '页面结构异常'}`);
+    }
 
     const run: RunRecord = {
       id: newId('run'),

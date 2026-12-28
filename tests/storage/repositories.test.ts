@@ -205,6 +205,62 @@ describe('Repositories', () => {
     expect(ctx.contactedCompanyTitles.map((item) => item.key)).toContain('甲公司::java开发工程师');
   });
 
+  it('resolves unknown queue items and repairs dedupe records when not delivered', async () => {
+    const { repos } = await setup();
+    const item = await repos.addQueueItem({
+      jobId: 'job-unknown',
+      profileId: DEFAULT_PROFILE_ID,
+      fromRunId: 'run-unknown',
+      evaluationId: 'eval-unknown',
+    });
+    await repos.updateQueueItemStatus(item!.id, 'unknown');
+    await repos.saveAttempt({
+      id: 'attempt-unknown',
+      jobId: 'job-unknown',
+      queueItemId: item!.id,
+      runId: 'run-unknown',
+      startedAt: now,
+      finishedAt: now + 100,
+      result: 'unknown',
+      evidence: '无法确认',
+      errorCode: 'UNCERTAIN',
+      durationMs: 100,
+      companyTitleKey: '甲公司::java开发工程师',
+    });
+    await repos.recordContactedHr({
+      hrKey: 'hr:hr-unknown',
+      company: '甲公司',
+      jobId: 'job-unknown',
+      companyTitleKey: '甲公司::java开发工程师',
+      source: 'plugin',
+      contactedAt: now,
+    });
+
+    await repos.resolveUnknownQueueItem(item!.id, 'not_delivered');
+    expect((await repos.listQueueItems())[0]?.status).toBe('failed');
+    expect((await repos.listAttempts())[0]?.result).toBe('failed');
+    expect(await repos.hasContactedHr('hr:hr-unknown')).toBe(false);
+    const ctx = await repos.buildDedupeContext({
+      profileId: DEFAULT_PROFILE_ID,
+      companyTitleWindowDays: 90,
+      abilityVersion: 1,
+      criteriaVersion: 1,
+      promptVersion: 'p',
+    });
+    expect(ctx.appliedJobIds.has('job-unknown')).toBe(false);
+    expect(ctx.contactedCompanyTitles).toEqual([]);
+
+    const appliedItem = await repos.addQueueItem({
+      jobId: 'job-unknown-applied',
+      profileId: DEFAULT_PROFILE_ID,
+      fromRunId: 'run-unknown',
+      evaluationId: 'eval-unknown-2',
+    });
+    await repos.updateQueueItemStatus(appliedItem!.id, 'unknown');
+    await repos.resolveUnknownQueueItem(appliedItem!.id, 'applied');
+    expect((await repos.listQueueItems()).find((entry) => entry.id === appliedItem!.id)?.status).toBe('applied');
+  });
+
   it('stores runs and run items, and clears all stores', async () => {
     const { db, repos } = await setup();
     const run: RunRecord = {

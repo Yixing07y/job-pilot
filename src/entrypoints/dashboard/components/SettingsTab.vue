@@ -11,6 +11,7 @@ import {
 
 const form = reactive<SettingsForm>(emptySettingsForm());
 const loading = ref(false);
+const loaded = ref(false);
 const busy = ref(false);
 const testing = ref(false);
 const clearing = ref(false);
@@ -29,7 +30,9 @@ async function load(): Promise<void> {
     const view = await backgroundApi.getSettings();
     Object.assign(form, settingsToForm(view));
     hasApiKey = view.ai.hasApiKey;
+    loaded.value = true;
   } catch (reason) {
+    loaded.value = false;
     error.value = errorMessage(reason);
   } finally {
     loading.value = false;
@@ -130,11 +133,12 @@ onMounted(() => {
         <label class="field">请求超时（毫秒）<input v-model="form.timeoutMs" /></label>
       </div>
       <div class="actions">
-        <button class="btn" :disabled="testing || busy" @click="testAi">
+        <button class="btn" :disabled="!loaded || testing || busy" @click="testAi">
           {{ testing ? '测试中…' : '测试连接' }}
         </button>
-        <button class="btn btn-primary" :disabled="busy" @click="save">保存设置</button>
+        <button class="btn btn-primary" :disabled="!loaded || busy" @click="save">保存设置</button>
       </div>
+      <p v-if="!loaded && !loading" class="error">设置尚未加载成功，请刷新或重试，避免覆盖已保存配置。</p>
     </section>
 
     <section class="card">

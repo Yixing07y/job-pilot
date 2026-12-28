@@ -110,6 +110,21 @@ async function reevaluate(jobId: string): Promise<void> {
   }
 }
 
+async function resolveUnknown(
+  queueItemId: string,
+  resolution: 'applied' | 'not_delivered',
+): Promise<void> {
+  error.value = '';
+  message.value = '';
+  try {
+    await backgroundApi.resolveUnknown(queueItemId, resolution);
+    message.value = resolution === 'applied' ? '已标记为已投递' : '已标记为未投递，并修正去重记录';
+    await load();
+  } catch (reason) {
+    error.value = errorMessage(reason);
+  }
+}
+
 function openJob(job: JobRecord | null): void {
   if (job) window.open(job.url, '_blank');
 }
@@ -152,8 +167,16 @@ onMounted(() => {
           </p>
           <div class="actions">
             <button class="btn btn-small" :disabled="!row.job" @click="openJob(row.job)">打开岗位</button>
+            <template v-if="row.item.status === 'unknown'">
+              <button class="btn btn-small" @click="resolveUnknown(row.item.id, 'applied')">
+                标记已投递
+              </button>
+              <button class="btn btn-small" @click="resolveUnknown(row.item.id, 'not_delivered')">
+                标记未投递
+              </button>
+            </template>
             <button
-              v-if="row.item.status === 'pending'"
+              v-if="row.item.status === 'pending' || row.item.status === 'failed'"
               class="btn btn-small btn-danger"
               @click="removeQueueItem(row.item.id)"
             >

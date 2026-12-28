@@ -51,6 +51,24 @@ function makeRun(id: string, status: RunRecord['status']): RunRecord {
 }
 
 describe('BackgroundController', () => {
+  it('reconciles items stuck in delivering to unknown on startup', async () => {
+    const repos = await setupRepos();
+    const item = await repos.addQueueItem({
+      jobId: 'job-stuck',
+      profileId: DEFAULT_PROFILE_ID,
+      fromRunId: 'run-old',
+      evaluationId: 'eval-old',
+    });
+    await repos.updateQueueItemStatus(item!.id, 'delivering');
+    const controller = new BackgroundController({
+      repos,
+      runService: { start: vi.fn() },
+      now: () => now,
+    });
+    await controller.init();
+    expect((await repos.listQueueItems())[0]?.status).toBe('unknown');
+  });
+
   it('marks interrupted running runs as paused on init', async () => {
     const repos = await setupRepos();
     await repos.saveRun(makeRun('run-old', 'running'));
