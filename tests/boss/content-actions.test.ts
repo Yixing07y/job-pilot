@@ -100,6 +100,37 @@ describe('content actions', () => {
     expect(result.risk).toBeNull();
   });
 
+  it('extracts a standalone job detail page by matching the URL job id', async () => {
+    const doc = fixture('real-detail-page.html');
+    Object.defineProperty(doc, 'defaultView', {
+      configurable: true,
+      value: {
+        location: {
+          href: 'https://www.zhipin.com/job_detail/real-page-1.html?ka=breadcrumb',
+        },
+      },
+    });
+    const result = await openDetailInPage(
+      doc,
+      {
+        ...card(),
+        jobId: 'real-page-1',
+        title: 'Java 后端开发工程师',
+        company: '示例公司',
+        city: '北京',
+        url: 'https://www.zhipin.com/job_detail/real-page-1.html',
+      },
+      {
+        now: () => 1,
+        wait: async () => undefined,
+      },
+    );
+    expect(result.detail?.jd).toContain('Java 后端服务开发');
+    expect(result.detail?.company).toBe('示例公司');
+    expect(result.detail?.salaryText).toBe('250-300元/天');
+    expect(result.risk).toBeNull();
+  });
+
   it('clicks a job card and waits for detail content', async () => {
     const doc = new DOMParser().parseFromString(
       `<div id="wrap">

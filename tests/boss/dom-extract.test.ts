@@ -145,4 +145,35 @@ describe('BOSS DOM extraction', () => {
     expect(detail?.jd).not.toContain('BOSS直聘');
     expect(detail?.jd).not.toContain('.noise');
   });
+
+  it('extracts the standalone BOSS job detail page without reading similar-job companies', () => {
+    const doc = fixture('real-detail-page.html');
+    const card = extractJobCards(fixture('real-search.html'), 'search')[0]!;
+    const detail = extractJobDetail(
+      doc,
+      {
+        ...card,
+        jobId: 'real-page-1',
+        title: 'Java 后端开发工程师',
+        company: '示例公司',
+        city: '北京',
+        url: 'https://www.zhipin.com/job_detail/real-page-1.html',
+      },
+      1,
+    );
+    expect(detail).not.toBeNull();
+    expect(detail).toMatchObject({
+      title: 'Java 后端开发工程师',
+      company: '示例公司',
+      salaryText: '250-300元/天',
+      city: '北京',
+      educationText: '本科',
+      hrName: '王女士',
+      hrActiveDays: 0,
+      location: '北京朝阳区示例大厦',
+    });
+    expect(detail?.jd).toContain('Java 后端服务开发');
+    expect(detail?.jd).not.toContain('公司介绍');
+    expect(detail?.jd).not.toContain('BOSS直聘');
+  });
 });

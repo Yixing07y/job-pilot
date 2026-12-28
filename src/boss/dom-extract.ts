@@ -37,6 +37,14 @@ function salaryTextOf(element: Element | null | undefined): string | undefined {
   return text;
 }
 
+function queryFirst(root: ParentNode, selectorList: string): Element | null {
+  for (const selector of selectorList.split(',').map((item) => item.trim())) {
+    const element = root.querySelector(selector);
+    if (element) return element;
+  }
+  return null;
+}
+
 function textsOf(elements: NodeListOf<Element>): string[] {
   return Array.from(elements)
     .map((element) => textOf(element))
@@ -109,15 +117,18 @@ export function extractJobCards(root: ParentNode, source: JobSource): JobCard[] 
 }
 
 export function extractDetailCompany(root: ParentNode, fallback = ''): string {
-  const element = root.querySelector(SELECTORS.detailCompany);
-  if (!element) return fallback;
-  const firstLine = readableText(element).split('\n')[0] ?? '';
-  const name = firstLine.split('·')[0]?.trim() ?? '';
-  return name || fallback;
+  for (const selector of SELECTORS.detailCompany.split(',').map((item) => item.trim())) {
+    const element = root.querySelector(selector);
+    if (!element) continue;
+    const firstLine = readableText(element).split('\n')[0] ?? '';
+    const name = firstLine.split('·')[0]?.trim() ?? '';
+    if (name) return name;
+  }
+  return fallback;
 }
 
 export function extractDetailHrName(root: ParentNode): string | undefined {
-  const element = root.querySelector(SELECTORS.detailHrName);
+  const element = queryFirst(root, SELECTORS.detailHrName);
   if (!element) return undefined;
   const firstLine = readableText(element).split('\n')[0] ?? '';
   const name = firstLine.replace(/\s*在线\s*$/, '').trim();
@@ -127,34 +138,59 @@ export function extractDetailHrName(root: ParentNode): string | undefined {
 export function extractJobDetail(root: ParentNode, card: JobCard, now: number): JobDetail | null {
   const container = root.querySelector(SELECTORS.detailRoot);
   if (!container) return null;
+  const standalone = container.classList.contains('job-detail');
   const jd =
     readableText(container.querySelector(SELECTORS.detailJd)) ||
     readableText(root.querySelector(SELECTORS.detailJd));
   if (!jd) return null;
   const tags = textsOf(container.querySelectorAll(SELECTORS.detailTags));
-  const activeText = textOf(container.querySelector(SELECTORS.detailHrActive)) || card.activeText;
-  const greetButton = container.querySelector(SELECTORS.greetButton);
+  const activeElement =
+    queryFirst(standalone ? root : container, SELECTORS.detailHrActive) ??
+    queryFirst(root, SELECTORS.detailHrActive);
+  const activeText = textOf(activeElement) || card.activeText;
+  const greetButton =
+    queryFirst(standalone ? root : container, SELECTORS.greetButton) ??
+    queryFirst(root, SELECTORS.greetButton);
   const greetText = textOf(greetButton);
-  const detailSalary = salaryTextOf(container.querySelector(SELECTORS.detailSalary));
+  const detailSalary = standalone
+    ? salaryTextOf(root.querySelector(SELECTORS.detailPageSalary))
+    : salaryTextOf(container.querySelector(SELECTORS.detailSalary));
+  const titleElement = standalone
+    ? root.querySelector(SELECTORS.detailPageTitle) ?? root.querySelector(SELECTORS.detailTitle)
+    : container.querySelector(SELECTORS.detailTitle) ??
+      container.querySelector(SELECTORS.detailTitleFallback) ??
+      root.querySelector(SELECTORS.detailPageTitle);
+  const degreeText = standalone ? textOf(root.querySelector(SELECTORS.detailPageDegree)) : '';
   return {
     ...card,
-    title:
-      textOf(
-        container.querySelector(SELECTORS.detailTitle) ??
-          container.querySelector(SELECTORS.detailTitleFallback),
-      ) || card.title,
-    company: extractDetailCompany(container, card.company),
+    title: textOf(titleElement) || card.title,
+    company: standalone
+      ? extractDetailCompany(root, card.company)
+      : extractDetailCompany(container, card.company) || extractDetailCompany(root, ''),
     salaryText: detailSalary ?? card.salaryText,
-    city: textOf(container.querySelector(SELECTORS.detailCity)) || card.city,
-    location: readableText(container.querySelector(SELECTORS.detailAddress)) || card.city,
+    city:
+      (standalone
+        ? textOf(root.querySelector(SELECTORS.detailPageCity))
+        : textOf(container.querySelector(SELECTORS.detailCity))) || card.city,
+    location:
+      readableText(
+        (standalone ? root : container).querySelector(SELECTORS.detailAddress) ??
+          root.querySelector(SELECTORS.detailAddress),
+      ) || card.city,
     experienceText: pickExperience(tags) ?? card.experienceText,
-    educationText: pickEducation(tags) ?? card.educationText,
+    educationText: pickEducation(tags) ?? (degreeText || undefined) ?? card.educationText,
     jobType: pickJobType(tags) ?? card.jobType ?? null,
     activeText: activeText || undefined,
     hrActiveDays: parseActiveDays(activeText) ?? card.hrActiveDays ?? null,
-    hrName: extractDetailHrName(container) || card.hrName,
+    hrName:
+      extractDetailHrName(standalone ? root : container) ||
+      extractDetailHrName(root) ||
+      card.hrName,
     tags: tags.length > 0 ? tags : card.tags,
-    bossContacted: card.bossContacted || /继续沟通|已沟通/.test(greetText),
+    bossContacted:
+      card.bossContacted ||
+      /继续沟通|已沟通/.test(greetText) ||
+      greetButton?.getAttribute('data-isfriend') === 'true',
     jd,
     jdHash: hashText(jd),
     fetchedAt: now,
@@ -162,7 +198,7 @@ export function extractJobDetail(root: ParentNode, card: JobCard, now: number): 
 }
 
 export function findGreetButton(root: ParentNode): HTMLElement | null {
-  return root.querySelector<HTMLElement>(SELECTORS.greetButton);
+  return queryFirst(root, SELECTORS.greetButton) as HTMLElement | null;
 }
 
 export function detectGreetSuccess(
@@ -171,8 +207,12 @@ export function detectGreetSuccess(
 ): { success: boolean; evidence: string } {
   const button = findGreetButton(root);
   const text = textOf(button);
-  if (text.includes('继续沟通') || text.includes('已沟通')) {
-    return { success: true, evidence: `按钮状态：${text}` };
+  if (
+    text.includes('继续沟通') ||
+    text.includes('已沟通') ||
+    button?.getAttribute('data-isfriend') === 'true'
+  ) {
+    return { success: true, evidence: `按钮状态：${text || '已沟通'}` };
   }
   return { success: false, evidence: text ? `按钮状态：${text}` : '未找到打招呼按钮' };
 }

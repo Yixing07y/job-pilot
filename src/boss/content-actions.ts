@@ -13,6 +13,11 @@ function documentUrl(doc: Document): string | undefined {
   return doc.defaultView?.location?.href;
 }
 
+function pageJobId(doc: Document): string | null {
+  const href = documentUrl(doc) ?? '';
+  return href.match(/\/job_detail\/([^/?#]+)\.html/)?.[1] ?? null;
+}
+
 function normalize(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
@@ -93,6 +98,14 @@ function findCardElement(doc: Document, jobId: string): HTMLElement | null {
 function detailPanelMatchesCard(doc: Document, card: JobCard): boolean {
   const container = doc.querySelector(SELECTORS.detailRoot);
   if (!container) return false;
+  if (container.classList.contains('job-detail')) {
+    const currentJobId = pageJobId(doc);
+    if (currentJobId) return currentJobId === card.jobId;
+    const title = normalize(
+      doc.querySelector(SELECTORS.detailPageTitle)?.textContent ?? '',
+    ).toLowerCase();
+    return !title || title === normalize(card.title).toLowerCase();
+  }
   const title = normalize(container.querySelector(SELECTORS.detailTitle)?.textContent ?? '').toLowerCase();
   const company = normalize(extractDetailCompany(container)).toLowerCase();
   if (!title || title !== normalize(card.title).toLowerCase()) return false;
@@ -177,7 +190,7 @@ export async function greetJobInPage(
     };
   }
   const beforeText = normalize(button.textContent ?? '');
-  if (/继续沟通|已沟通/.test(beforeText)) {
+  if (/继续沟通|已沟通/.test(beforeText) || button.getAttribute('data-isfriend') === 'true') {
     return {
       result: { status: 'failed', evidence: `岗位状态：${beforeText}`, errorCode: 'ALREADY_CONTACTED' },
       risk: null,

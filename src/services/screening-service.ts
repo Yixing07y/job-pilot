@@ -166,7 +166,9 @@ export class ScreeningService {
         );
         await persist();
         if (consecutiveDetailErrors >= 3) {
-          throw new Error('连续获取岗位详情失败，已暂停');
+          const reason =
+            lastDetailError instanceof Error ? lastDetailError.message : '未知原因';
+          throw new Error(`连续获取岗位详情失败，已暂停：${reason}`);
         }
         return true;
       }
