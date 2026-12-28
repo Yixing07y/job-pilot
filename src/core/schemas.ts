@@ -76,7 +76,7 @@ export const criteriaDataSchema = z.object({
   educationLevel: educationLevelSchema,
   graduationYears: z.array(z.string()),
   salaryMinK: z.number().nullable(),
-  activeWithinDays: z.number().nullable(),
+  activeWithinDays: z.number().int().min(0).nullable(),
   excludeKeywords: z.array(z.string()),
   searchKeywords: z.array(z.string()),
   scoreThreshold: z.number().min(0).max(100),

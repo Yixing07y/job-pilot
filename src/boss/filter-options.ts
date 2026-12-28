@@ -1,3 +1,5 @@
+import { normalizeBossFilterLabel, normalizeExpLabel } from '@/core/normalize';
+
 export interface BossFilterOption {
   label: string;
   code: string;
@@ -30,6 +32,17 @@ export const BOSS_FINANCING_STAGE_OPTIONS: readonly BossFilterOption[] = [
   { label: 'D轮及以上', code: '806' },
   { label: '已上市', code: '807' },
   { label: '不需要融资', code: '808' },
+];
+
+export const BOSS_EXPERIENCE_OPTIONS: readonly BossFilterOption[] = [
+  { label: '经验不限', code: '101' },
+  { label: '应届', code: '102' },
+  { label: '1年以内', code: '103' },
+  { label: '1-3年', code: '104' },
+  { label: '3-5年', code: '105' },
+  { label: '5-10年', code: '106' },
+  { label: '10年以上', code: '107' },
+  { label: '在校', code: '108' },
 ];
 
 export const BOSS_INDUSTRY_OPTIONS: readonly BossFilterOption[] = [
@@ -143,6 +156,60 @@ export function resolveBossFilterCodes(
     if (code && !codes.includes(code)) codes.push(code);
   }
   return codes;
+}
+
+export function resolveExperienceCodes(selected: readonly string[] | undefined): string[] {
+  if (!selected || selected.length === 0) return [];
+  const codeByLabel = new Map(
+    BOSS_EXPERIENCE_OPTIONS.map((option) => [normalizeExpLabel(option.label), option.code]),
+  );
+  const codes: string[] = [];
+  for (const label of selected) {
+    const code = codeByLabel.get(normalizeExpLabel(label));
+    if (code && !codes.includes(code)) codes.push(code);
+  }
+  return codes;
+}
+
+export interface BossCompanyMeta {
+  companySize?: string;
+  financingStage?: string;
+  industry?: string;
+}
+
+function companyMetaTokens(texts: readonly string[]): string[] {
+  return texts
+    .flatMap((text) => text.split(/[·|,，/、\s]+/))
+    .map((token) => normalizeBossFilterLabel(token))
+    .filter(Boolean);
+}
+
+function matchOptionLabel(
+  options: readonly BossFilterOption[],
+  tokens: readonly string[],
+): string | undefined {
+  for (const option of options) {
+    if (tokens.includes(normalizeBossFilterLabel(option.label))) return option.label;
+  }
+  return undefined;
+}
+
+export function resolveCompanyMeta(texts: readonly string[]): BossCompanyMeta {
+  const tokens = companyMetaTokens(texts);
+  let companySize: string | undefined;
+  for (const text of texts) {
+    const normalized = normalizeBossFilterLabel(text);
+    const match = normalized.match(/(?:少于)?\d+(?:-\d+)?人(?:以上)?/);
+    if (match?.[0]) {
+      companySize = match[0];
+      break;
+    }
+  }
+  return {
+    companySize,
+    financingStage: matchOptionLabel(BOSS_FINANCING_STAGE_OPTIONS, tokens),
+    industry: matchOptionLabel(BOSS_INDUSTRY_OPTIONS, tokens),
+  };
 }
 
 export function unsupportedBossFilterLabels(

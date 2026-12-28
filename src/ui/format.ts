@@ -1,4 +1,4 @@
-import type { RunCounters } from '@/core/types';
+import type { RunCounters, RunItem } from '@/core/types';
 
 export const RUN_STATUS_LABELS: Record<string, string> = {
   running: '运行中',
@@ -64,6 +64,42 @@ export function runItemOutcomeLabel(item: { stage: string; outcome: string }): s
   if (item.outcome === 'error') return '处理异常';
   if (item.outcome === 'manual_followup') return '需手动跟进';
   return OUTCOME_LABELS[item.outcome] ?? item.outcome;
+}
+
+const STAGE_PROGRESS: Record<RunItem['stage'], number> = {
+  coarse: 0,
+  detail: 1,
+  hard_gate: 2,
+  ai: 3,
+  queue: 4,
+  manual: 5,
+  delivery: 6,
+};
+
+function isMoreFinal(item: RunItem, current: RunItem): boolean {
+  if (item.createdAt !== current.createdAt) return item.createdAt > current.createdAt;
+  const itemQueued = item.outcome === 'queued';
+  const currentQueued = current.outcome === 'queued';
+  if (itemQueued !== currentQueued) return !itemQueued;
+  return STAGE_PROGRESS[item.stage] >= STAGE_PROGRESS[current.stage];
+}
+
+/**
+ * 同一岗位在一轮任务里可能先入队再投递，这里按 jobId 合并为最新最终状态，
+ * 并按最新记录的创建时间倒序返回。
+ */
+export function collapseRunItemsByJob(items: RunItem[]): RunItem[] {
+  const latestByJob = new Map<string, RunItem>();
+  for (const item of items) {
+    const current = latestByJob.get(item.jobId);
+    if (!current || isMoreFinal(item, current)) {
+      latestByJob.set(item.jobId, item);
+    }
+  }
+  return [...latestByJob.values()].sort((a, b) => {
+    if (b.createdAt !== a.createdAt) return b.createdAt - a.createdAt;
+    return STAGE_PROGRESS[b.stage] - STAGE_PROGRESS[a.stage];
+  });
 }
 
 export const LOG_LEVEL_LABELS: Record<string, string> = {

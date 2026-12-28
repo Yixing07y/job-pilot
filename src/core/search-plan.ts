@@ -1,3 +1,5 @@
+import { normalizeJobType } from './job-types';
+import { normalizeExpLabel } from './normalize';
 import type { CriteriaData, SearchQuery } from './types';
 
 function unique(values: string[]): string[] {
@@ -11,8 +13,15 @@ export function buildSearchQueries(criteria: CriteriaData): SearchQuery[] {
       : [...criteria.directions.primary, ...criteria.directions.acceptable],
   );
   const cities = criteria.cities.length > 0 ? unique(criteria.cities) : [''];
-  const jobTypes = criteria.jobTypes.length > 0 ? unique(criteria.jobTypes) : [null];
+  const jobTypes =
+    criteria.jobTypes.length > 0
+      ? unique(criteria.jobTypes.map(normalizeJobType))
+      : [null];
   const nativeFilters: Partial<SearchQuery> = {};
+  const experienceLabels = unique(
+    criteria.experience.acceptedLabels.map((label) => normalizeExpLabel(label)),
+  );
+  if (experienceLabels.length > 0) nativeFilters.experienceLabels = experienceLabels;
   const companySizes = unique(criteria.companySizes ?? []);
   const financingStages = unique(criteria.financingStages ?? []);
   const industries = unique(criteria.industries ?? []);

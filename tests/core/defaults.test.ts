@@ -25,6 +25,7 @@ describe('defaults', () => {
       '1-3年',
     ]);
     expect(EMPTY_CRITERIA.experience.maxJdMinYears).toBe(1);
+    expect(EMPTY_CRITERIA.activeWithinDays).toBe(3);
   });
 
   it('builds criteria from an AI draft while preserving safe defaults', () => {
@@ -42,7 +43,7 @@ describe('defaults', () => {
     expect(criteria.directions.primary).toEqual(['后端开发']);
     expect(criteria.scoreThreshold).toBe(80);
     expect(criteria.minConfidence).toBe('high');
-    expect(criteria.activeWithinDays).toBeNull();
+    expect(criteria.activeWithinDays).toBe(3);
     expect(criteria.vetoRiskFlags).toEqual([]);
   });
 

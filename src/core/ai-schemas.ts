@@ -31,6 +31,7 @@ export const aiEvaluationSchema = z.object({
   evidence: z.array(aiEvidenceSchema).min(1),
   risk_flags: z.array(riskFlagSchema),
   reason: z.string().min(1),
+  filter_reason: z.string().default(''),
 });
 
 export const resumeAiResultSchema = z.object({

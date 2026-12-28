@@ -16,6 +16,7 @@ import type {
   JobCard,
   JobDetail,
   RunRecord,
+  SearchQuery,
 } from '@/core/types';
 import { deleteAppDb, openAppDb } from '@/storage/db';
 import { Repositories } from '@/storage/repositories';
@@ -126,6 +127,7 @@ function passEval(score = 90): AiEvaluation {
     evidence: [{ field: 'jd', quote: '负责 Java 后端服务开发' }],
     risk_flags: [],
     reason: '匹配',
+    filter_reason: '',
   };
 }
 
@@ -340,6 +342,102 @@ describe('ScreeningService', () => {
     expect((await repos.listManualFollowups(DEFAULT_PROFILE_ID)).map((item) => item.jobId)).toContain(
       'job-realhr',
     );
+  });
+
+  it('distributes the candidate cap across all search queries so job types are not starved', async () => {
+    const { repos, ability } = await setupRepos();
+    const criteria = await repos.saveCriteria(
+      DEFAULT_PROFILE_ID,
+      {
+        ...EMPTY_CRITERIA,
+        directions: { primary: ['后端开发'], acceptable: [], excluded: [] },
+        cities: ['杭州'],
+        jobTypes: ['实习', '全职'],
+        searchKeywords: ['Java开发', '后端开发'],
+      },
+      true,
+    );
+    const calls: Array<{ query: SearchQuery; maxCandidates: number }> = [];
+    const cards = ['q1', 'q2', 'q3', 'q4'].map((id) =>
+      makeCard(id, { company: `${id}公司`, hrId: `hr-${id}` }),
+    );
+    const details = Object.fromEntries(cards.map((card) => [card.jobId, makeDetail(card)]));
+    const adapter: BossAdapter = {
+      selfCheck: async () => ({ ok: true, issues: [], url: 'https://www.zhipin.com/' }),
+      search: async (query, maxCandidates) => {
+        calls.push({ query, maxCandidates });
+        const next = cards[calls.length - 1];
+        return next ? [next] : [];
+      },
+      scanRecommend: async () => [],
+      getDetail: async (card) => details[card.jobId]!,
+      getDetailOnJobPage: async (card) => details[card.jobId]!,
+      greet: async () => ({ result: { status: 'applied', evidence: 'ok' }, risk: null }),
+      detectRisk: async () => null,
+    };
+    const { ai } = makeAi([passEval(), passEval(), passEval(), passEval()]);
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      safety: { ...DEFAULT_SETTINGS.safety, candidateCapPerRun: 4 },
+    };
+    const run = makeRun(ability, criteria);
+    const service = new ScreeningService({
+      adapter,
+      evaluation: new EvaluationService({ ai, store: repos, now: () => now }),
+      repos,
+      now: () => now,
+      sleep: async () => undefined,
+    });
+
+    await service.run(run, ability, criteria, settings);
+
+    expect(calls.map((call) => call.query.jobType)).toEqual(['实习', '全职', '实习', '全职']);
+    expect(calls.map((call) => call.maxCandidates)).toEqual([1, 1, 1, 1]);
+    expect(run.counters.queued).toBe(4);
+  });
+
+  it('uses the standalone job page in screen mode when company filters need detail verification', async () => {
+    const { repos, ability } = await setupRepos();
+    const criteria = await repos.saveCriteria(
+      DEFAULT_PROFILE_ID,
+      {
+        ...EMPTY_CRITERIA,
+        directions: { primary: ['后端开发'], acceptable: [], excluded: [] },
+        cities: ['杭州'],
+        jobTypes: ['全职'],
+        searchKeywords: ['Java开发'],
+        companySizes: ['100-499人'],
+      },
+      true,
+    );
+    const card = makeCard('job-company-meta');
+    const detail = makeDetail(card, { companySize: '100-499人' });
+    const getDetailOnJobPage = vi.fn(async () => detail);
+    const getDetail = vi.fn(async () => detail);
+    const adapter: BossAdapter = {
+      selfCheck: async () => ({ ok: true, issues: [], url: 'https://www.zhipin.com/' }),
+      search: async () => [card],
+      scanRecommend: async () => [],
+      getDetail,
+      getDetailOnJobPage,
+      greet: async () => ({ result: { status: 'applied', evidence: 'ok' }, risk: null }),
+      detectRisk: async () => null,
+    };
+    const { ai } = makeAi([passEval()]);
+    const run = makeRun(ability, criteria);
+    const service = new ScreeningService({
+      adapter,
+      evaluation: new EvaluationService({ ai, store: repos, now: () => now }),
+      repos,
+      now: () => now,
+      sleep: async () => undefined,
+    });
+
+    await service.run(run, ability, criteria, DEFAULT_SETTINGS);
+
+    expect(getDetailOnJobPage).toHaveBeenCalledTimes(1);
+    expect(getDetail).not.toHaveBeenCalled();
+    expect(run.counters.queued).toBe(1);
   });
 
   it('rejects a job when the detail panel shows it is already contacted and records the HR', async () => {

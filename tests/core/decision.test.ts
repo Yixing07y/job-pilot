@@ -24,6 +24,7 @@ const evaluation: AiEvaluation = {
   evidence: [{ field: 'jd', quote: '负责 Java 服务端开发' }],
   risk_flags: [],
   reason: '匹配',
+  filter_reason: '',
 };
 
 describe('decision', () => {
@@ -55,5 +56,29 @@ describe('decision', () => {
     expect(decideEvaluation({ criteria, ai: { ...evaluation, confidence: 'medium' }, sameHrContacted: false }).outcome).toBe('reject');
     expect(decideEvaluation({ criteria, ai: { ...evaluation, direction: '销售' }, sameHrContacted: false }).outcome).toBe('reject');
     expect(decideEvaluation({ criteria, ai: { ...evaluation, risk_flags: ['training_fee'] }, sameHrContacted: false }).outcome).toBe('reject');
+  });
+
+  it('includes the AI filter reason when confidence is below requirement', () => {
+    const decision = decideEvaluation({
+      criteria,
+      ai: {
+        ...evaluation,
+        confidence: 'low',
+        filter_reason: 'JD 未说明核心技术栈，无法确认匹配度',
+      },
+      sameHrContacted: false,
+    });
+    expect(decision.outcome).toBe('reject');
+    expect(decision.reasons).toContain('置信度 low 低于要求 high');
+    expect(decision.reasons).toContain('AI 过滤原因：JD 未说明核心技术栈，无法确认匹配度');
+  });
+
+  it('keeps deterministic reasons when the AI filter reason is empty', () => {
+    const decision = decideEvaluation({
+      criteria,
+      ai: { ...evaluation, confidence: 'low', filter_reason: '   ' },
+      sameHrContacted: false,
+    });
+    expect(decision.reasons).toEqual(['置信度 low 低于要求 high']);
   });
 });

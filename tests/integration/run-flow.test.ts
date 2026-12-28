@@ -39,6 +39,7 @@ function passEval(score = 90): AiEvaluation {
     evidence: [{ field: 'jd', quote: '负责 Java 后端服务开发' }],
     risk_flags: [],
     reason: '匹配',
+    filter_reason: '',
   };
 }
 

@@ -1,4 +1,10 @@
-import { EMPTY_ABILITY_PROFILE, EMPTY_CRITERIA } from '@/core/defaults';
+import {
+  DEFAULT_ACTIVE_WITHIN_DAYS,
+  EMPTY_ABILITY_PROFILE,
+  EMPTY_CRITERIA,
+  resolveActiveWithinDays,
+} from '@/core/defaults';
+import { normalizeJobType, SUPPORTED_JOB_TYPES } from '@/core/job-types';
 import {
   BOSS_COMPANY_SIZE_OPTIONS,
   BOSS_FINANCING_STAGE_OPTIONS,
@@ -115,7 +121,7 @@ export function criteriaToForm(data: CriteriaData): CriteriaForm {
     acceptableDirections: formatListInput(data.directions.acceptable),
     excludedDirections: formatListInput(data.directions.excluded),
     cities: formatListInput(data.cities),
-    jobTypes: formatListInput(data.jobTypes),
+    jobTypes: formatListInput([...new Set(data.jobTypes.map(normalizeJobType).filter(Boolean))]),
     companySizes: [...(data.companySizes ?? [])],
     financingStages: [...(data.financingStages ?? [])],
     industries: [...(data.industries ?? [])],
@@ -126,7 +132,7 @@ export function criteriaToForm(data: CriteriaData): CriteriaForm {
     acceptedLabels: formatListInput(data.experience.acceptedLabels),
     educationLevel: data.educationLevel,
     salaryMinK: data.salaryMinK == null ? '' : String(data.salaryMinK),
-    activeWithinDays: data.activeWithinDays == null ? '' : String(data.activeWithinDays),
+    activeWithinDays: String(resolveActiveWithinDays(data.activeWithinDays)),
     maxJdMinYears: String(data.experience.maxJdMinYears),
     scoreThreshold: String(data.scoreThreshold),
     minConfidence: data.minConfidence,
@@ -157,8 +163,10 @@ export function formToCriteria(form: CriteriaForm): CriteriaData {
   }
   const salaryMinK = parseOptionalNumber(form.salaryMinK, '薪资下限');
   if (salaryMinK != null && salaryMinK < 0) throw new Error('薪资下限不能为负数');
-  const activeWithinDays = parseOptionalNumber(form.activeWithinDays, 'HR 活跃度');
-  if (activeWithinDays != null && (!Number.isInteger(activeWithinDays) || activeWithinDays < 0)) {
+  const parsedActiveWithinDays = parseOptionalNumber(form.activeWithinDays, 'HR 活跃度');
+  const activeWithinDays =
+    parsedActiveWithinDays == null ? DEFAULT_ACTIVE_WITHIN_DAYS : parsedActiveWithinDays;
+  if (!Number.isInteger(activeWithinDays) || activeWithinDays < 0) {
     throw new Error('HR 活跃度必须是非负整数天数');
   }
   const validateBossFilters = (
@@ -176,6 +184,15 @@ export function formToCriteria(form: CriteriaForm): CriteriaData {
   if (salaryRange) {
     validateBossFilters('BOSS 薪资区间', [salaryRange], BOSS_SALARY_OPTIONS);
   }
+  const jobTypes = [
+    ...new Set(parseListInput(form.jobTypes).map(normalizeJobType).filter(Boolean)),
+  ];
+  const invalidJobTypes = jobTypes.filter(
+    (type) => !(SUPPORTED_JOB_TYPES as readonly string[]).includes(type),
+  );
+  if (invalidJobTypes.length > 0) {
+    throw new Error(`求职类型不支持：${invalidJobTypes.join('、')}（仅支持 全职、实习、兼职）`);
+  }
   return {
     directions: {
       primary: parseListInput(form.primaryDirections),
@@ -183,7 +200,7 @@ export function formToCriteria(form: CriteriaForm): CriteriaData {
       excluded: parseListInput(form.excludedDirections),
     },
     cities: parseListInput(form.cities),
-    jobTypes: parseListInput(form.jobTypes),
+    jobTypes,
     companySizes: validateBossFilters('BOSS 公司规模', form.companySizes, BOSS_COMPANY_SIZE_OPTIONS),
     financingStages: validateBossFilters(
       'BOSS 融资阶段',

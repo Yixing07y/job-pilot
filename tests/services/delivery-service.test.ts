@@ -63,6 +63,7 @@ function passEval(): AiEvaluation {
     evidence: [{ field: 'jd', quote: '负责 Java 开发' }],
     risk_flags: [],
     reason: '匹配',
+    filter_reason: '',
   };
 }
 
@@ -182,6 +183,44 @@ describe('DeliveryService', () => {
     expect(attempts).toHaveLength(1);
     expect(attempts[0]).toMatchObject({ jobId: 'job-1', result: 'applied' });
     expect(await repos.hasContactedHr('hr:hr-job-1')).toBe(true);
+  });
+
+  it('keeps a single final run item per job when screening already recorded the queue step', async () => {
+    const { repos, ability, criteria } = await setupRepos();
+    await seedQueuedJob(repos, ability, criteria, 'job-1');
+    const run = makeRun(ability, criteria);
+    await repos.saveRunItem({
+      id: `${run.id}:job-1`,
+      runId: run.id,
+      jobId: 'job-1',
+      title: 'Java 后端开发工程师 1',
+      company: '甲公司1',
+      stage: 'queue',
+      outcome: 'queued',
+      reason: '匹配分 90',
+      createdAt: now - 1000,
+    });
+    const greet = vi.fn(async () => ({
+      result: { status: 'applied' as const, evidence: '按钮状态：继续沟通' },
+      risk: null,
+    }));
+    const service = new DeliveryService({
+      adapter: { greet },
+      repos,
+      evaluation: unusedEvaluator,
+      now: () => now,
+      sleep: vi.fn(async () => undefined),
+      random: () => 0.5,
+    });
+    await service.deliverQueue(run, ability, criteria, DEFAULT_SETTINGS);
+    const items = await repos.listRunItems(run.id);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      id: `${run.id}:job-1`,
+      jobId: 'job-1',
+      stage: 'delivery',
+      outcome: 'applied',
+    });
   });
 
   it('marks unknown and pauses the run when a risk signal is returned', async () => {

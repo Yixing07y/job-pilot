@@ -157,6 +157,9 @@ export interface JobCard {
   educationText?: string;
   activeText?: string;
   hrActiveDays?: number | null;
+  companySize?: string;
+  financingStage?: string;
+  industry?: string;
   tags: string[];
   jobType?: string | null;
   bossContacted?: boolean;
@@ -200,6 +203,7 @@ export interface AiEvaluation {
   evidence: AiEvidence[];
   risk_flags: RiskFlag[];
   reason: string;
+  filter_reason: string;
 }
 
 export interface EvaluationDecision {
@@ -383,6 +387,7 @@ export interface SearchQuery {
   keyword: string;
   city: string;
   jobType: string | null;
+  experienceLabels?: string[];
   companySizes?: string[];
   financingStages?: string[];
   industries?: string[];

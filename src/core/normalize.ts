@@ -8,6 +8,19 @@ export function normalizeKeyText(input: string | undefined | null): string {
   return normalizeText(input).replace(/[\s·•\-_\/\\,，。.()（）\[\]【】、:：;；]/g, '');
 }
 
+export function normalizeBossFilterLabel(input: string | undefined | null): string {
+  return normalizeText(input).replace(/\s+/g, '').replace(/[～–—~]/g, '-');
+}
+
+export function bossFilterLabelMatches(
+  actual: string | undefined | null,
+  selected: readonly string[],
+): boolean {
+  if (!actual) return false;
+  const target = normalizeBossFilterLabel(actual);
+  return selected.some((label) => normalizeBossFilterLabel(label) === target);
+}
+
 export function normalizeDirection(input: string): string {
   return normalizeKeyText(input);
 }
@@ -25,12 +38,19 @@ export function normalizeExpLabel(input: string | undefined | null): string {
 }
 
 export function parseActiveDays(text: string | undefined | null): number | null {
-  const value = text ?? '';
-  if (/在线|今日|今天|刚刚/.test(value)) return 0;
-  if (/昨日|昨天/.test(value)) return 1;
-  if (/本周|3日内|三日内/.test(value)) return 3;
-  if (/本月|近期/.test(value)) return 15;
-  if (/较久|半年前/.test(value)) return 60;
+  const value = (text ?? '').replace(/\s+/g, '');
+  if (!value) return null;
+  if (/在线|刚刚活跃|刚刚|今日活跃|今天活跃|今日|今天/.test(value)) return 0;
+  if (/昨日活跃|昨天活跃|昨日|昨天/.test(value)) return 1;
+  const dayMatch = value.match(/(\d+)(?:日|天)内活跃/);
+  if (dayMatch?.[1]) return Number(dayMatch[1]);
+  if (/本周活跃|本周/.test(value)) return 3;
+  if (/两周内活跃/.test(value)) return 14;
+  const weekMatch = value.match(/(\d+)周内活跃/);
+  if (weekMatch?.[1]) return Number(weekMatch[1]) * 7;
+  if (/本月活跃|近一个月活跃|1个月内活跃|一个月内活跃/.test(value)) return 30;
+  if (/近半年活跃|半年内活跃|半年前活跃/.test(value)) return 180;
+  if (/较久未活跃|长期未活跃|较久|近期未活跃/.test(value)) return 60;
   return null;
 }
 

@@ -1,3 +1,4 @@
+import { resolveActiveWithinDays } from './defaults';
 import type { AbilityProfileData, ChatMessage, CriteriaData, JobDetail } from './types';
 
 const RESUME_SYSTEM_PROMPT = `你是一名严谨的求职条件解析助手。请只根据用户简历中真实存在的信息提取内容，禁止虚构经历、技能、学历或毕业年份。
@@ -8,6 +9,7 @@ const RESUME_SYSTEM_PROMPT = `你是一名严谨的求职条件解析助手。�
    - directions.primary：最匹配的主投方向；
    - directions.acceptable：与简历技能合理相关的可接受方向；
    - directions.excluded：明确不考虑的方向（如销售、客服、教师、培训等，除非简历明显求职这些方向）；
+   - jobTypes：仅使用 "全职"、"实习"、"兼职"；如果求职者尚未毕业或为应届生（例如期望毕业年份晚于当前年份，或身份为在校/应届），默认同时包含 "全职" 和 "实习"（校园招聘正式岗位在 BOSS 归类为全职），不要只返回 "实习"；
    - searchKeywords：覆盖主投和可接受方向的搜索关键词，包含常见同义写法；
    - cities、jobTypes、educationLevel、graduationYears、salaryMinK、excludeKeywords。
 3. 经验规则默认 acceptedLabels = ["应届","在校","经验不限","1年以内","1-3年"]，maxJdMinYears = 1。
@@ -49,7 +51,10 @@ const SCORING_SYSTEM_PROMPT = `你是一名严格的岗位匹配审核员。你�
    - medium：信息部分缺失、职责笼统或只有轻度证据；
    - low：信息不足、互相矛盾或无法可靠判断方向/要求。
 6. score 为 0-100 的整数；evidence 至少包含一条 JD 原文引用。
-7. 只输出 JSON 对象，不要 Markdown 代码块或解释。
+7. filter_reason 用于记录过滤原因：
+   - 如果你判断该岗位不应投递（例如置信度不足、匹配分偏低、方向不符、命中风险项，或 JD 信息不足以可靠判断），必须用一句话说明具体过滤原因，指出 JD 中缺失、模糊或冲突的关键信息；
+   - 如果建议投递，返回空字符串 ""。
+8. 只输出 JSON 对象，不要 Markdown 代码块或解释。
 
 JSON 结构：
 {
@@ -60,7 +65,8 @@ JSON 结构：
   "gaps": string[],
   "evidence": [{ "field": string, "quote": string }],
   "risk_flags": ("sales_disguised" | "training_fee" | "outsourcing" | "headhunter" | "unclear_scope" | "other")[],
-  "reason": string
+  "reason": string,
+  "filter_reason": string
 }`;
 
 export function buildResumeMessages(resumeText: string): ChatMessage[] {
@@ -87,7 +93,7 @@ export function buildScoringMessages(input: {
       educationLevel: criteria.educationLevel,
       graduationYears: criteria.graduationYears,
       salaryMinK: criteria.salaryMinK,
-      activeWithinDays: criteria.activeWithinDays,
+      activeWithinDays: resolveActiveWithinDays(criteria.activeWithinDays),
       excludeKeywords: criteria.excludeKeywords,
       scoreThreshold: criteria.scoreThreshold,
       minConfidence: criteria.minConfidence,

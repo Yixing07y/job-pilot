@@ -3,7 +3,7 @@ import { DEFAULT_PROFILE_ID, PROMPT_VERSION, RECOMMEND_PAGE } from '@/core/const
 
 describe('constants', () => {
   it('exposes the prompt version', () => {
-    expect(PROMPT_VERSION).toBe('2026-12-28.v1');
+    expect(PROMPT_VERSION).toBe('2026-12-28.v3');
   });
 
   it('exposes the default profile id and recommend page', () => {

@@ -10,15 +10,22 @@ const validEvaluation = {
   evidence: [{ field: 'jd', quote: '负责 Java 后端服务开发' }],
   risk_flags: [],
   reason: '方向与经历匹配',
+  filter_reason: '',
 };
 
 describe('AI schemas', () => {
   it('parses fenced JSON and validates it', () => {
     const parsed = parseAiJson(
-      '```json\n{\n  "direction": "后端开发",\n  "score": 88,\n  "confidence": "high",\n  "matched": ["Java"],\n  "gaps": [],\n  "evidence": [{"field":"jd","quote":"负责 Java 后端服务开发"}],\n  "risk_flags": [],\n  "reason": "方向与经历匹配"\n}\n```',
+      '```json\n{\n  "direction": "后端开发",\n  "score": 88,\n  "confidence": "high",\n  "matched": ["Java"],\n  "gaps": [],\n  "evidence": [{"field":"jd","quote":"负责 Java 后端服务开发"}],\n  "risk_flags": [],\n  "reason": "方向与经历匹配",\n  "filter_reason": ""\n}\n```',
       aiEvaluationSchema,
     );
     expect(parsed).toEqual(validEvaluation);
+  });
+
+  it('defaults a missing filter_reason to an empty string', () => {
+    const { filter_reason: _ignored, ...withoutFilterReason } = validEvaluation;
+    const parsed = aiEvaluationSchema.parse(withoutFilterReason);
+    expect(parsed.filter_reason).toBe('');
   });
 
   it('rejects out-of-range scores and missing evidence', () => {

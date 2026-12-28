@@ -48,6 +48,10 @@ export function decideEvaluation(input: {
   }
 
   if (reasons.length > 0) {
+    const filterReason = (ai.filter_reason ?? '').trim();
+    if (filterReason) {
+      reasons.push(`AI 过滤原因：${filterReason}`);
+    }
     return { outcome: 'reject', queueTarget: 'none', reasons };
   }
 

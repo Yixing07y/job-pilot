@@ -186,4 +186,40 @@ describe('BOSS DOM extraction', () => {
     expect(detail?.jd).not.toContain('公司介绍');
     expect(detail?.jd).not.toContain('BOSS直聘');
   });
+
+  it('extracts company size, financing stage, industry and active labels from cards', () => {
+    const cards = extractJobCards(fixture('search-meta.html'), 'search');
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toMatchObject({
+      jobId: 'job-meta-1',
+      companySize: '20-99人',
+      financingStage: 'A轮',
+      industry: '互联网',
+      activeText: '近半年活跃',
+      hrActiveDays: 180,
+    });
+    expect(cards[1]).toMatchObject({
+      jobId: 'job-meta-2',
+      companySize: '1000-9999人',
+      financingStage: '已上市',
+      industry: '人工智能',
+      activeText: '3日内活跃',
+      hrActiveDays: 3,
+    });
+  });
+
+  it('prefers detailed active time over online tag and extracts detail company tags', () => {
+    const doc = fixture('detail-meta.html');
+    const card = extractJobCards(fixture('search-meta.html'), 'search')[0]!;
+    const detail = extractJobDetail(doc, card, 1);
+    expect(detail).not.toBeNull();
+    expect(detail).toMatchObject({
+      activeText: '近半年活跃',
+      hrActiveDays: 180,
+      companySize: '20-99人',
+      financingStage: 'A轮',
+      industry: '互联网',
+      hrName: '王女士',
+    });
+  });
 });

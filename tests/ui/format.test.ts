@@ -1,12 +1,29 @@
 import { describe, expect, it } from 'vitest';
+import type { RunItem } from '@/core/types';
 import {
   applyConfirmationText,
+  collapseRunItemsByJob,
   deliverQueueConfirmationText,
   formatTime,
   rejectedCount,
   runItemOutcomeLabel,
   shortText,
 } from '@/ui/format';
+
+function runItem(overrides: Partial<RunItem>): RunItem {
+  return {
+    id: 'run-1:job-1',
+    runId: 'run-1',
+    jobId: 'job-1',
+    title: '后端开发实习生',
+    company: '携程集团',
+    stage: 'queue',
+    outcome: 'queued',
+    reason: '匹配',
+    createdAt: 100,
+    ...overrides,
+  };
+}
 
 describe('format helpers', () => {
   it('formats timestamps in local time', () => {
@@ -56,5 +73,75 @@ describe('format helpers', () => {
     );
     expect(runItemOutcomeLabel({ stage: 'ai', outcome: 'rejected' })).toBe('AI 复筛过滤');
     expect(runItemOutcomeLabel({ stage: 'delivery', outcome: 'applied' })).toBe('已投递');
+  });
+});
+
+describe('collapseRunItemsByJob', () => {
+  it('keeps only the final record for each job', () => {
+    const result = collapseRunItemsByJob([
+      runItem({
+        id: 'run-1:job-1',
+        stage: 'queue',
+        outcome: 'queued',
+        reason: '匹配分 88',
+        createdAt: 100,
+      }),
+      runItem({
+        id: 'run-1:job-1:delivery',
+        stage: 'delivery',
+        outcome: 'applied',
+        reason: '按钮状态：继续沟通',
+        createdAt: 200,
+      }),
+    ]);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      jobId: 'job-1',
+      stage: 'delivery',
+      outcome: 'applied',
+      reason: '按钮状态：继续沟通',
+    });
+  });
+
+  it('sorts collapsed jobs by their latest record first', () => {
+    const result = collapseRunItemsByJob([
+      runItem({
+        id: 'a',
+        jobId: 'job-1',
+        stage: 'hard_gate',
+        outcome: 'rejected',
+        createdAt: 100,
+      }),
+      runItem({ id: 'b', jobId: 'job-2', createdAt: 200 }),
+      runItem({
+        id: 'c',
+        jobId: 'job-1',
+        stage: 'delivery',
+        outcome: 'applied',
+        createdAt: 300,
+      }),
+    ]);
+    expect(result.map((item) => item.jobId)).toEqual(['job-1', 'job-2']);
+    expect(result[0]).toMatchObject({ outcome: 'applied', createdAt: 300 });
+    expect(result[1]).toMatchObject({ outcome: 'queued', createdAt: 200 });
+  });
+
+  it('prefers the more advanced outcome when timestamps match', () => {
+    const result = collapseRunItemsByJob([
+      runItem({
+        id: 'queued',
+        stage: 'queue',
+        outcome: 'queued',
+        createdAt: 100,
+      }),
+      runItem({
+        id: 'delivered',
+        stage: 'delivery',
+        outcome: 'applied',
+        createdAt: 100,
+      }),
+    ]);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ outcome: 'applied' });
   });
 });

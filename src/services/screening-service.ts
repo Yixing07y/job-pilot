@@ -50,6 +50,10 @@ export class ScreeningService {
     });
     const processed = new Set<string>();
     const cap = settings.safety.candidateCapPerRun;
+    const needsCompanyMeta =
+      (criteria.data.companySizes ?? []).length > 0 ||
+      (criteria.data.financingStages ?? []).length > 0 ||
+      (criteria.data.industries ?? []).length > 0;
     let candidatesEntered = 0;
     let consecutiveDetailErrors = 0;
 
@@ -144,7 +148,7 @@ export class ScreeningService {
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
           const fetched =
-            this.deps.deliverQueueItem && adapter.getDetailOnJobPage
+            (this.deps.deliverQueueItem || needsCompanyMeta) && adapter.getDetailOnJobPage
               ? await adapter.getDetailOnJobPage(card)
               : await adapter.getDetail(card);
           detail = { ...fetched, jdHash: fetched.jdHash || hashText(fetched.jd) };
@@ -288,9 +292,14 @@ export class ScreeningService {
       for (let index = 0; index < queries.length; index += 1) {
         if (control.stopped || run.status !== 'running' || candidatesEntered >= cap) break;
         const query = queries[index]!;
-        const cards = await adapter.search(query, Math.max(1, cap - candidatesEntered));
+        const remainingQueries = queries.length - index;
+        const remainingCandidates = cap - candidatesEntered;
+        const queryCandidateLimit = Math.max(1, Math.ceil(remainingCandidates / remainingQueries));
+        const enteredAtStart = candidatesEntered;
+        const cards = await adapter.search(query, queryCandidateLimit);
         for (const card of cards) {
           if (!(await processCard(card))) break;
+          if (candidatesEntered - enteredAtStart >= queryCandidateLimit) break;
           if (control.stopped || run.status !== 'running' || candidatesEntered >= cap) break;
         }
         run.checkpoint = { queryIndex: index, keywordIndex: index };

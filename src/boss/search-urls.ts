@@ -7,6 +7,7 @@ import {
   BOSS_FINANCING_STAGE_OPTIONS,
   BOSS_INDUSTRY_OPTIONS,
   BOSS_SALARY_OPTIONS,
+  resolveExperienceCodes,
   resolveBossFilterCodes,
 } from './filter-options';
 
@@ -26,6 +27,8 @@ export function buildSearchUrl(query: SearchQuery): string {
   }
   const typeCode = jobTypeCode(query.jobType);
   if (typeCode) url.searchParams.set('jobType', typeCode);
+  const experienceCodes = resolveExperienceCodes(query.experienceLabels);
+  if (experienceCodes.length > 0) url.searchParams.set('experience', experienceCodes.join(','));
   const salaryCode = resolveBossFilterCodes(
     BOSS_SALARY_OPTIONS,
     query.salaryRange ? [query.salaryRange] : [],

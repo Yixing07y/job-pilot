@@ -1,6 +1,7 @@
 import { hashText } from '@/core/hash';
 import { parseActiveDays } from '@/core/normalize';
 import type { JobCard, JobDetail, JobSource, RiskSignal } from '@/core/types';
+import { resolveCompanyMeta } from './filter-options';
 import { SELECTORS } from './selectors';
 
 function textOf(element: Element | null | undefined): string {
@@ -70,6 +71,19 @@ function pickJobType(tags: string[]): string | null {
   return tags.find((tag) => /^(全职|实习|兼职)$/.test(tag.trim())) ?? null;
 }
 
+const ACTIVE_LABEL_SOURCE =
+  '刚刚活跃|今日活跃|今天活跃|昨日活跃|昨天活跃|本周活跃|两周内活跃|\\d+\\s*(?:日|天)内活跃|\\d+\\s*周内活跃|本月活跃|近一个月活跃|1个月内活跃|近半年活跃|半年前活跃|较久未活跃|长期未活跃';
+const ACTIVE_LABEL_RE = new RegExp(`(${ACTIVE_LABEL_SOURCE})`);
+const TRAILING_ACTIVE_LABEL_RE = new RegExp(`(?:\\s*(?:(?:${ACTIVE_LABEL_SOURCE})|在线))+$`);
+
+function activeTextFromText(text: string): string | undefined {
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  const match = normalized.match(ACTIVE_LABEL_RE);
+  if (match?.[1]) return match[1].replace(/\s+/g, '');
+  if (/(?:^|\s)在线(?=$|\s)/.test(normalized)) return '在线';
+  return undefined;
+}
+
 export function extractJobCards(root: ParentNode, source: JobSource): JobCard[] {
   const cards: JobCard[] = [];
   const seen = new Set<string>();
@@ -89,7 +103,11 @@ export function extractJobCards(root: ParentNode, source: JobSource): JobCard[] 
       ) || textOf(link);
     if (!title) continue;
     const tags = textsOf(element.querySelectorAll(SELECTORS.cardTags));
-    const activeText = textOf(element.querySelector(SELECTORS.cardHrActive));
+    const activeText =
+      textOf(element.querySelector(SELECTORS.cardHrActive)) || activeTextFromText(textOf(element)) || '';
+    const companyMeta = resolveCompanyMeta(
+      textsOf(element.querySelectorAll(SELECTORS.cardCompanyTags)),
+    );
     const fullText = element.textContent ?? '';
     const bossContacted =
       element.getAttribute('data-contact') === '1' || /已沟通|继续沟通/.test(fullText);
@@ -105,6 +123,7 @@ export function extractJobCards(root: ParentNode, source: JobSource): JobCard[] 
       educationText: pickEducation(tags),
       activeText: activeText || undefined,
       hrActiveDays: parseActiveDays(activeText),
+      ...companyMeta,
       tags,
       jobType: pickJobType(tags),
       bossContacted,
@@ -131,7 +150,7 @@ export function extractDetailHrName(root: ParentNode): string | undefined {
   const element = queryFirst(root, SELECTORS.detailHrName);
   if (!element) return undefined;
   const firstLine = readableText(element).split('\n')[0] ?? '';
-  const name = firstLine.replace(/\s*在线\s*$/, '').trim();
+  const name = firstLine.replace(TRAILING_ACTIVE_LABEL_RE, '').trim();
   return name || undefined;
 }
 
@@ -147,7 +166,15 @@ export function extractJobDetail(root: ParentNode, card: JobCard, now: number): 
   const activeElement =
     queryFirst(standalone ? root : container, SELECTORS.detailHrActive) ??
     queryFirst(root, SELECTORS.detailHrActive);
-  const activeText = textOf(activeElement) || card.activeText;
+  const activeText =
+    textOf(activeElement) ||
+    activeTextFromText(textOf(root.querySelector(SELECTORS.detailBossInfo))) ||
+    activeTextFromText(textOf(container)) ||
+    card.activeText ||
+    undefined;
+  const companyMeta = resolveCompanyMeta(
+    textsOf(root.querySelectorAll(SELECTORS.detailCompanyTags)),
+  );
   const greetButton =
     queryFirst(standalone ? root : container, SELECTORS.greetButton) ??
     queryFirst(root, SELECTORS.greetButton);
@@ -182,6 +209,9 @@ export function extractJobDetail(root: ParentNode, card: JobCard, now: number): 
     jobType: pickJobType(tags) ?? card.jobType ?? null,
     activeText: activeText || undefined,
     hrActiveDays: parseActiveDays(activeText) ?? card.hrActiveDays ?? null,
+    companySize: companyMeta.companySize ?? card.companySize,
+    financingStage: companyMeta.financingStage ?? card.financingStage,
+    industry: companyMeta.industry ?? card.industry,
     hrName:
       extractDetailHrName(standalone ? root : container) ||
       extractDetailHrName(root) ||

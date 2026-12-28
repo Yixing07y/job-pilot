@@ -30,10 +30,16 @@ describe('text utilities', () => {
   });
 
   it('parses active days', () => {
+    expect(parseActiveDays('刚刚活跃')).toBe(0);
+    expect(parseActiveDays('在线')).toBe(0);
     expect(parseActiveDays('今日活跃')).toBe(0);
     expect(parseActiveDays('昨日活跃')).toBe(1);
+    expect(parseActiveDays('3日内活跃')).toBe(3);
     expect(parseActiveDays('本周活跃')).toBe(3);
-    expect(parseActiveDays('本月活跃')).toBe(15);
+    expect(parseActiveDays('2周内活跃')).toBe(14);
+    expect(parseActiveDays('本月活跃')).toBe(30);
+    expect(parseActiveDays('近半年活跃')).toBe(180);
+    expect(parseActiveDays('半年前活跃')).toBe(180);
     expect(parseActiveDays('较久未活跃')).toBe(60);
     expect(parseActiveDays('活跃')).toBeNull();
   });

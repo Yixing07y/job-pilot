@@ -93,7 +93,7 @@ class DeliverySessionImpl implements DeliverySession {
     reason: string,
   ): Promise<void> {
     await this.deps.repos.saveRunItem({
-      id: `${this.run.id}:${job.jobId}:delivery`,
+      id: `${this.run.id}:${job.jobId}`,
       runId: this.run.id,
       jobId: job.jobId,
       title: job.title,

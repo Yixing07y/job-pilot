@@ -7,6 +7,7 @@ import type { RunStatusView } from '@/messaging/protocol';
 import { backgroundApi } from '@/ui/background-client';
 import {
   applyConfirmationText,
+  collapseRunItemsByJob,
   deliverQueueConfirmationText,
   formatTime,
   RUN_MODE_LABELS,
@@ -68,10 +69,9 @@ async function refresh(): Promise<void> {
     const current = runStatus.activeRun ?? runStatus.latestRun;
     if (current) {
       const items = await repos.listRunItems(current.id);
-      recentTotal.value = items.length;
-      recentItems.value = [...items]
-        .sort((a, b) => b.createdAt - a.createdAt)
-        .slice(0, 8);
+      const collapsed = collapseRunItemsByJob(items);
+      recentTotal.value = collapsed.length;
+      recentItems.value = collapsed.slice(0, 8);
     } else {
       recentTotal.value = 0;
       recentItems.value = [];

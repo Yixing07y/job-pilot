@@ -93,4 +93,70 @@ describe('evaluateHardGates', () => {
     );
     expect(result).toEqual({ passed: true, failures: [] });
   });
+
+  it('treats 0 activeWithinDays as unlimited and null as the default 3-day threshold', () => {
+    expect(
+      evaluateHardGates(detail({ hrActiveDays: 60 }), criteria({ activeWithinDays: 0 })).passed,
+    ).toBe(true);
+    const rejected = evaluateHardGates(
+      detail({ hrActiveDays: 15 }),
+      criteria({ activeWithinDays: null }),
+    );
+    expect(rejected.passed).toBe(false);
+    expect(rejected.failures.some((failure) => failure.code === 'inactive')).toBe(true);
+  });
+
+  it('rejects configured company filters when mismatched or unverifiable', () => {
+    const configured = criteria({
+      companySizes: ['100-499人'],
+      financingStages: ['A轮'],
+      industries: ['互联网'],
+    });
+    expect(
+      evaluateHardGates(
+        detail({ companySize: '100-499人', financingStage: 'A轮', industry: '互联网' }),
+        configured,
+      ).passed,
+    ).toBe(true);
+    const mismatched = evaluateHardGates(
+      detail({ companySize: '20-99人', financingStage: 'B轮', industry: '电子商务' }),
+      configured,
+    );
+    expect(mismatched.failures.map((failure) => failure.code)).toEqual(
+      expect.arrayContaining(['company_size', 'financing_stage', 'industry']),
+    );
+    expect(mismatched.failures.find((failure) => failure.code === 'company_size')?.message).toContain(
+      '20-99人',
+    );
+    const unknown = evaluateHardGates(detail(), configured);
+    expect(unknown.passed).toBe(false);
+    expect(unknown.failures.every((failure) => failure.message.trim().length > 0)).toBe(true);
+  });
+
+  it('attaches a non-empty reason to every hard gate failure', () => {
+    const rejected = evaluateHardGates(
+      detail({
+        title: '课程顾问（教师）',
+        city: '北京',
+        jobType: '实习',
+        salaryText: '5-6K',
+        hrActiveDays: 30,
+        experienceText: '3-5年',
+        educationText: '硕士',
+        jd: '任职要求：3年以上 Java 开发经验，硕士学历，2028届毕业生。',
+      }),
+      criteria({
+        excludeKeywords: ['教师'],
+        cities: ['杭州'],
+        jobTypes: ['全职'],
+        salaryMinK: 20,
+        activeWithinDays: 7,
+        educationLevel: '本科',
+        graduationYears: ['2026'],
+      }),
+    );
+    expect(rejected.passed).toBe(false);
+    expect(rejected.failures.length).toBeGreaterThan(1);
+    expect(rejected.failures.every((failure) => failure.message.trim().length > 0)).toBe(true);
+  });
 });

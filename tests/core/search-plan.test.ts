@@ -13,7 +13,12 @@ describe('buildSearchQueries', () => {
     };
     const queries = buildSearchQueries(criteria);
     expect(queries).toHaveLength(8);
-    expect(queries[0]).toEqual({ keyword: 'Java开发', city: '杭州', jobType: '全职' });
+    expect(queries[0]).toEqual({
+      keyword: 'Java开发',
+      city: '杭州',
+      jobType: '全职',
+      experienceLabels: ['应届', '在校', '经验不限', '1年以内', '1-3年'],
+    });
   });
 
   it('falls back to directions and a single empty city/job type', () => {
@@ -25,8 +30,18 @@ describe('buildSearchQueries', () => {
       jobTypes: [],
     };
     expect(buildSearchQueries(criteria)).toEqual([
-      { keyword: '后端开发', city: '', jobType: null },
-      { keyword: '全栈开发', city: '', jobType: null },
+      {
+        keyword: '后端开发',
+        city: '',
+        jobType: null,
+        experienceLabels: ['应届', '在校', '经验不限', '1年以内', '1-3年'],
+      },
+      {
+        keyword: '全栈开发',
+        city: '',
+        jobType: null,
+        experienceLabels: ['应届', '在校', '经验不限', '1年以内', '1-3年'],
+      },
     ]);
   });
 
@@ -44,11 +59,24 @@ describe('buildSearchQueries', () => {
         keyword: 'Java开发',
         city: '',
         jobType: null,
+        experienceLabels: ['应届', '在校', '经验不限', '1年以内', '1-3年'],
         companySizes: ['20-99人'],
         financingStages: ['已上市'],
         industries: ['互联网'],
         salaryRange: '10-20K',
       },
     ]);
+  });
+
+  it('normalizes 校招 to 全职 and omits empty experience labels', () => {
+    const criteria: CriteriaData = {
+      ...EMPTY_CRITERIA,
+      searchKeywords: ['Java开发'],
+      jobTypes: ['校招', '全职', '实习'],
+      experience: { acceptedLabels: [], maxJdMinYears: 1 },
+    };
+    const queries = buildSearchQueries(criteria);
+    expect(queries.map((query) => query.jobType)).toEqual(['全职', '实习']);
+    expect(queries[0]?.experienceLabels).toBeUndefined();
   });
 });

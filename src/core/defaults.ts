@@ -6,6 +6,12 @@ import type {
   RunCounters,
 } from './types';
 
+export const DEFAULT_ACTIVE_WITHIN_DAYS = 3;
+
+export function resolveActiveWithinDays(value: number | null | undefined): number {
+  return value == null ? DEFAULT_ACTIVE_WITHIN_DAYS : value;
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   ai: {
     baseUrl: '',
@@ -44,7 +50,7 @@ export const EMPTY_CRITERIA: CriteriaData = {
   educationLevel: '不限',
   graduationYears: [],
   salaryMinK: null,
-  activeWithinDays: null,
+  activeWithinDays: DEFAULT_ACTIVE_WITHIN_DAYS,
   excludeKeywords: [],
   searchKeywords: [],
   scoreThreshold: 80,

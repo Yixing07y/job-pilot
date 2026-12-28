@@ -1,5 +1,8 @@
+import { resolveActiveWithinDays } from './defaults';
+import { normalizeJobType } from './job-types';
 import type { CriteriaData, HardGateFailure, HardGateResult, JobDetail } from './types';
 import {
+  bossFilterLabelMatches,
   educationRank,
   extractGraduationYears,
   extractMinYearsFromJd,
@@ -61,9 +64,36 @@ export function evaluateHardGates(job: JobDetail, criteria: CriteriaData): HardG
   }
 
   if (criteria.jobTypes.length > 0 && job.jobType) {
-    const actual = normalizeText(job.jobType);
-    const allowed = criteria.jobTypes.map((type) => normalizeText(type));
+    const actual = normalizeJobType(job.jobType);
+    const allowed = criteria.jobTypes.map((type) => normalizeJobType(type));
     if (!allowed.includes(actual)) fail('job_type', `求职类型不符合：${job.jobType}`);
+  }
+
+  const companySizes = criteria.companySizes ?? [];
+  const financingStages = criteria.financingStages ?? [];
+  const industries = criteria.industries ?? [];
+  if (companySizes.length > 0) {
+    if (!job.companySize) {
+      fail('company_size', '无法确认公司规模');
+    } else if (!bossFilterLabelMatches(job.companySize, companySizes)) {
+      fail('company_size', `公司规模不符合：${job.companySize}`);
+    }
+  }
+
+  if (financingStages.length > 0) {
+    if (!job.financingStage) {
+      fail('financing_stage', '无法确认公司融资阶段');
+    } else if (!bossFilterLabelMatches(job.financingStage, financingStages)) {
+      fail('financing_stage', `融资阶段不符合：${job.financingStage}`);
+    }
+  }
+
+  if (industries.length > 0) {
+    if (!job.industry) {
+      fail('industry', '无法确认公司行业');
+    } else if (!bossFilterLabelMatches(job.industry, industries)) {
+      fail('industry', `公司行业不符合：${job.industry}`);
+    }
   }
 
   if (criteria.salaryMinK != null) {
@@ -73,12 +103,13 @@ export function evaluateHardGates(job: JobDetail, criteria: CriteriaData): HardG
     }
   }
 
-  if (criteria.activeWithinDays != null) {
+  const activeLimit = resolveActiveWithinDays(criteria.activeWithinDays);
+  if (activeLimit > 0) {
     const days = job.hrActiveDays ?? null;
     if (days == null) {
       fail('inactive', '无法确认 HR 活跃度');
-    } else if (days > criteria.activeWithinDays) {
-      fail('inactive', `HR 最近活跃为 ${days} 天前，超过门槛 ${criteria.activeWithinDays} 天`);
+    } else if (days > activeLimit) {
+      fail('inactive', `HR 最近活跃为 ${days} 天前，超过门槛 ${activeLimit} 天`);
     }
   }
 

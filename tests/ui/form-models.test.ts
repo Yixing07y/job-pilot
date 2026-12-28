@@ -65,6 +65,18 @@ describe('form models', () => {
     );
   });
 
+  it('defaults the HR active threshold to 3 days and treats 0 as unlimited', () => {
+    const legacyForm = criteriaToForm({ ...EMPTY_CRITERIA, activeWithinDays: null });
+    expect(legacyForm.activeWithinDays).toBe('3');
+    expect(formToCriteria({ ...legacyForm, activeWithinDays: '' }).activeWithinDays).toBe(3);
+    expect(formToCriteria({ ...legacyForm, activeWithinDays: '0' }).activeWithinDays).toBe(0);
+  });
+
+  it('normalizes 校招 job type to 全职', () => {
+    const form = criteriaToForm({ ...EMPTY_CRITERIA, jobTypes: ['校招', '实习'] });
+    expect(formToCriteria(form).jobTypes).toEqual(['全职', '实习']);
+  });
+
   it('validates numeric fields', () => {
     const form = criteriaToForm(EMPTY_CRITERIA);
     expect(() => formToCriteria({ ...form, scoreThreshold: 'abc' })).toThrow('匹配分阈值');

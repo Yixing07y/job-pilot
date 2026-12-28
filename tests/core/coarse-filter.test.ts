@@ -47,6 +47,26 @@ describe('coarseRejectReason', () => {
     expect(coarseRejectReason({ ...card, city: undefined, jobType: undefined, hrActiveDays: null }, criteria())).toBeNull();
   });
 
+  it('rejects known company size mismatches but leaves unknown sizes to detail verification', () => {
+    const selected = criteria({ companySizes: ['100-499人'] });
+    expect(
+      coarseRejectReason({ ...card, companySize: '20-99人' }, selected),
+    ).toContain('公司规模');
+    expect(
+      coarseRejectReason({ ...card, companySize: '100-499人' }, selected),
+    ).toBeNull();
+    expect(coarseRejectReason({ ...card, companySize: undefined }, selected)).toBeNull();
+  });
+
+  it('treats 0 activeWithinDays as unlimited and null as the default 3-day threshold', () => {
+    expect(
+      coarseRejectReason({ ...card, hrActiveDays: 30 }, criteria({ activeWithinDays: 0 })),
+    ).toBeNull();
+    expect(
+      coarseRejectReason({ ...card, hrActiveDays: 15 }, criteria({ activeWithinDays: null })),
+    ).toContain('活跃');
+  });
+
   it('passes when everything matches', () => {
     expect(coarseRejectReason(card, criteria())).toBeNull();
   });

@@ -303,7 +303,7 @@ onMounted(() => {
       <h3 class="section-title">基础筛选</h3>
       <div class="grid-3">
         <label class="field">城市 / 地区<textarea v-model="criteriaForm.cities" rows="2"></textarea></label>
-        <label class="field">求职类型（全职/实习/兼职）<textarea v-model="criteriaForm.jobTypes" rows="2"></textarea></label>
+        <label class="field">求职类型（全职=含校招正式岗 / 实习 / 兼职）<textarea v-model="criteriaForm.jobTypes" rows="2"></textarea></label>
         <label class="field">排除词<textarea v-model="criteriaForm.excludeKeywords" rows="2"></textarea></label>
         <label class="field">期望届别<textarea v-model="criteriaForm.graduationYears" rows="2"></textarea></label>
         <label class="field">经验白名单<textarea v-model="criteriaForm.acceptedLabels" rows="2"></textarea></label>
@@ -318,7 +318,7 @@ onMounted(() => {
           </select>
         </label>
         <label class="field">薪资下限（K，可留空）<input v-model="criteriaForm.salaryMinK" /></label>
-        <label class="field">HR 活跃天数门槛（可留空）<input v-model="criteriaForm.activeWithinDays" /></label>
+        <label class="field">HR 活跃天数门槛（默认 3 天；0=不限）<input v-model="criteriaForm.activeWithinDays" /></label>
         <label class="field">JD 最大允许年限（默认 1）<input v-model="criteriaForm.maxJdMinYears" /></label>
         <label class="field">匹配分阈值（0-100）<input v-model="criteriaForm.scoreThreshold" /></label>
         <label class="field">

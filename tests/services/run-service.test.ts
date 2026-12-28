@@ -40,6 +40,7 @@ function passEval(): AiEvaluation {
     evidence: [{ field: 'jd', quote: '负责 Java 后端开发' }],
     risk_flags: [],
     reason: '匹配',
+    filter_reason: '',
   };
 }
 

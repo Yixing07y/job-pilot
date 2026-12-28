@@ -20,7 +20,7 @@ describe('BOSS search URLs', () => {
   });
 
   it('falls back to nationwide search for an unknown city and omits unknown job type', () => {
-    const url = new URL(buildSearchUrl({ keyword: '前端', city: '未知城市', jobType: '校招' }));
+    const url = new URL(buildSearchUrl({ keyword: '前端', city: '未知城市', jobType: '合同工' }));
     expect(url.searchParams.get('city')).toBe('100010000');
     expect(url.searchParams.get('jobType')).toBeNull();
   });
@@ -39,11 +39,18 @@ describe('BOSS search URLs', () => {
         financingStages: ['A轮'],
         industries: ['互联网', '人工智能'],
         salaryRange: '10-20K',
+        experienceLabels: ['应届', '在校', '1-3年', '经验不限'],
       }),
     );
     expect(url.searchParams.get('scale')).toBe('303,305');
     expect(url.searchParams.get('stage')).toBe('803');
     expect(url.searchParams.get('industry')).toBe('100020,100028');
     expect(url.searchParams.get('salary')).toBe('405');
+    expect(url.searchParams.get('experience')).toBe('102,108,104,101');
+  });
+
+  it('maps 校招 job type to full-time code', () => {
+    const url = new URL(buildSearchUrl({ keyword: '后端', city: '杭州', jobType: '校招' }));
+    expect(url.searchParams.get('jobType')).toBe('1901');
   });
 });

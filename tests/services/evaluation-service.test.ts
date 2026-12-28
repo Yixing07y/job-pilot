@@ -68,6 +68,7 @@ const aiPass: AiEvaluation = {
   evidence: [{ field: 'jd', quote: '负责 Java 后端服务开发' }],
   risk_flags: [],
   reason: '技能与岗位要求匹配',
+  filter_reason: '',
 };
 
 function fakeStore(cached: EvaluationRecord | null = null) {
@@ -111,6 +112,8 @@ describe('EvaluationService', () => {
     expect(saved).toHaveLength(1);
     expect(saved[0]?.ai).toBeNull();
     expect(saved[0]?.hardGate?.passed).toBe(false);
+    expect(outcome.reason).toContain('经验要求不在白名单');
+    expect(saved[0]?.decision.reasons.every((reason) => reason.trim().length > 0)).toBe(true);
   });
 
   it('passes a matching job into the auto queue', async () => {
@@ -216,5 +219,29 @@ describe('EvaluationService', () => {
     });
     expect(outcome.status).toBe('rejected');
     expect(outcome.decision.outcome).toBe('reject');
+  });
+
+  it('propagates the AI filter reason when confidence is below requirement', async () => {
+    const { store, saved } = fakeStore();
+    const { ai } = fakeAi({
+      ...aiPass,
+      confidence: 'medium',
+      filter_reason: 'JD 描述笼统，无法确认是否为核心后端开发',
+    });
+    const service = new EvaluationService({ ai, store, now: () => 1000 });
+    const outcome = await service.evaluate({
+      profileId: 'default',
+      jobId: detail.jobId,
+      detail,
+      ability,
+      criteria,
+      sameHrContacted: false,
+    });
+    expect(outcome.status).toBe('rejected');
+    expect(outcome.reason).toContain('置信度 medium 低于要求 high');
+    expect(outcome.reason).toContain('AI 过滤原因：JD 描述笼统，无法确认是否为核心后端开发');
+    expect(saved[0]?.decision.reasons).toContain(
+      'AI 过滤原因：JD 描述笼统，无法确认是否为核心后端开发',
+    );
   });
 });
