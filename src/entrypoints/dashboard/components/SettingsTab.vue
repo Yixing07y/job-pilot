@@ -213,6 +213,12 @@ onMounted(() => {
       <p class="muted">
         同岗位已投递/结果未知永久跳过；同 HR 已触达永久跳过自动投递；这些规则固定启用。
       </p>
+      <div class="actions">
+        <button class="btn btn-primary" :disabled="!loaded || busy" @click="save">
+          {{ busy ? '保存中…' : '保存设置' }}
+        </button>
+        <span class="muted">保存 AI 配置、安全限额与去重规则</span>
+      </div>
     </section>
 
     <section class="card">
