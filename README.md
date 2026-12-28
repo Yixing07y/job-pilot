@@ -16,3 +16,20 @@ pnpm install
 pnpm test
 pnpm run compile
 pnpm run build
+```
+
+Chrome/Edge 加载 `.output/chrome-mv3` 目录。
+
+## 使用流程
+
+1. 在设置页配置 OpenAI 兼容 API（Base URL、API Key、Model）并测试连接。
+2. 在“档案与条件”上传 PDF/DOCX 或粘贴简历，点击 AI 解析，检查并保存确认条件。
+3. 登录 BOSS 直聘网页端。在设置页运行页面自检，如选择器失效请更新 `src/boss/selectors.ts` 并补充 fixture 测试。
+4. 在 Popup 选择来源，先运行“开始筛选”，检查待投队列与拒绝原因。
+5. 切换到“开始筛选并投递”前确认待投数量与限额；出现验证码或风控提示时人工处理并重新开始。
+
+## 已知限制
+
+- 仅支持 BOSS 直聘网页端。
+- 单档案、手动触发，无定时任务。
+- BOSS 页面结构变化时需要更新适配器选择器。
