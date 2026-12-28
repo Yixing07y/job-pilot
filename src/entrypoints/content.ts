@@ -80,27 +80,54 @@ async function handleRequest(request: ContentRequest): Promise<unknown> {
 export default defineContentScript({
   matches: ['https://www.zhipin.com/*', 'https://*.zhipin.com/*'],
   main() {
+    let keepaliveTimer: number | undefined;
+    const stopKeepalive = () => {
+      if (keepaliveTimer !== undefined) {
+        window.clearInterval(keepaliveTimer);
+        keepaliveTimer = undefined;
+      }
+    };
+    const contextAlive = (): boolean => {
+      try {
+        return Boolean(browser.runtime?.id);
+      } catch {
+        return false;
+      }
+    };
     const sendKeepalive = () => {
-      void browser.runtime
-        .sendMessage({ channel: KEEPALIVE_CHANNEL })
-        .catch(() => undefined);
+      if (!contextAlive()) {
+        stopKeepalive();
+        return;
+      }
+      try {
+        const result = browser.runtime.sendMessage({ channel: KEEPALIVE_CHANNEL });
+        void Promise.resolve(result).catch(() => {
+          if (!contextAlive()) stopKeepalive();
+        });
+      } catch {
+        stopKeepalive();
+      }
     };
     sendKeepalive();
-    window.setInterval(sendKeepalive, 20000);
+    keepaliveTimer = window.setInterval(sendKeepalive, 20000);
+    window.addEventListener('pagehide', stopKeepalive);
 
     browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (!message || message.channel !== CONTENT_CHANNEL) return;
+      const respond = (response: RpcResult<unknown>) => {
+        if (!contextAlive()) return;
+        try {
+          sendResponse(response);
+        } catch {
+          stopKeepalive();
+        }
+      };
       handleRequest(message.request as ContentRequest)
         .then((data) => {
-          const response: RpcResult<unknown> = { ok: true, data };
-          sendResponse(response);
+          respond({ ok: true, data });
         })
         .catch((error: unknown) => {
-          const response: RpcResult<unknown> = {
-            ok: false,
-            error: error instanceof Error ? error.message : String(error),
-          };
-          sendResponse(response);
+          respond({ ok: false, error: error instanceof Error ? error.message : String(error) });
         });
       return true;
     });
