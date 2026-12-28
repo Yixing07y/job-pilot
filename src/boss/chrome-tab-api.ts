@@ -45,15 +45,36 @@ async function waitForContentScript(
   tabs: ChromeTabsLike,
   tabId: number,
   timeoutMs: number,
+  expectedUrl?: string,
 ): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   do {
     const result = await sendToTab(tabs, tabId, { command: 'ping' });
-    if (result.ok) return true;
+    if (result.ok) {
+      if (!expectedUrl) return true;
+      const data = result.data as { href?: unknown } | undefined;
+      if (typeof data?.href === 'string' && urlsMatch(data.href, expectedUrl)) return true;
+    }
     if (Date.now() >= deadline) break;
     await sleep(500);
   } while (Date.now() < deadline);
   return false;
+}
+
+function urlsMatch(currentHref: string, expectedUrl: string): boolean {
+  try {
+    const current = new URL(currentHref);
+    const expected = new URL(expectedUrl);
+    if (current.origin !== expected.origin || current.pathname !== expected.pathname) {
+      return false;
+    }
+    for (const [key, value] of new URLSearchParams(expected.search)) {
+      if (new URLSearchParams(current.search).get(key) !== value) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function ensureContentScript(
@@ -100,7 +121,14 @@ export function createChromeTabApi(
 
     async navigate(tabId: number, url: string): Promise<void> {
       await tabs.update(tabId, { url, active: true });
-      if (!(await waitForContentScript(tabs, tabId, resolvedOptions.contentScriptTimeoutMs))) {
+      if (
+        !(await waitForContentScript(
+          tabs,
+          tabId,
+          resolvedOptions.contentScriptTimeoutMs,
+          url,
+        ))
+      ) {
         throw new Error('BOSS 页面加载超时，请确认已登录且网络正常');
       }
     },

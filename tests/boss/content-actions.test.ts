@@ -201,4 +201,17 @@ describe('content actions', () => {
     });
     expect(uncertainOutcome.result).toMatchObject({ status: 'unknown', errorCode: 'UNCERTAIN' });
   });
+
+  it('refuses to click greet when the current URL is not the target job detail', async () => {
+    const doc = fixture('detail.html');
+    Object.defineProperty(doc, 'defaultView', {
+      configurable: true,
+      value: { location: { href: 'https://www.zhipin.com/web/geek/jobs' } },
+    });
+    const outcome = await greetJobInPage(doc, detail(), {
+      now: () => 0,
+      wait: async () => undefined,
+    });
+    expect(outcome.result).toMatchObject({ status: 'failed', errorCode: 'PAGE_MISMATCH' });
+  });
 });

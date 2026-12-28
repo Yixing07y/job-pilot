@@ -155,6 +155,20 @@ export async function greetJobInPage(
       risk: beforeRisk,
     };
   }
+  const href = documentUrl(doc);
+  if (href) {
+    const pageJobId = href.match(/\/job_detail\/([^/?#]+)\.html/)?.[1];
+    if (!pageJobId || pageJobId !== job.jobId) {
+      return {
+        result: {
+          status: 'failed',
+          evidence: '当前页面不是目标岗位详情页，未点击打招呼',
+          errorCode: 'PAGE_MISMATCH',
+        },
+        risk: null,
+      };
+    }
+  }
   const button = findGreetButton(doc);
   if (!button) {
     return {

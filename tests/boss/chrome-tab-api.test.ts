@@ -61,4 +61,31 @@ describe('createChromeTabApi', () => {
     expect(tabs.update).toHaveBeenCalledWith(1, { active: true });
     expect(tabs.reload).not.toHaveBeenCalled();
   });
+
+  it('waits for the navigated page URL before sending commands', async () => {
+    const tabs = fakeTabs({
+      sendMessage: vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          data: {
+            ready: true,
+            href: 'https://www.zhipin.com/web/geek/jobs?query=old',
+          },
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          data: {
+            ready: true,
+            href: 'https://www.zhipin.com/job_detail/job-2.html',
+          },
+        }),
+    });
+    const api = createChromeTabApi(tabs, {
+      initialPingTimeoutMs: 0,
+      contentScriptTimeoutMs: 1500,
+    });
+    await api.navigate(1, 'https://www.zhipin.com/job_detail/job-2.html');
+    expect(tabs.sendMessage).toHaveBeenCalledTimes(2);
+  });
 });
