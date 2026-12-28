@@ -66,6 +66,15 @@ export class Repositories {
     return (await this.db.get('resumes', id)) ?? null;
   }
 
+  async getLatestResume(profileId: string): Promise<ResumeRecord | null> {
+    const rows = await this.db.getAll('resumes');
+    return (
+      rows
+        .filter((record) => record.profileId === profileId)
+        .sort((a, b) => b.createdAt - a.createdAt)[0] ?? null
+    );
+  }
+
   async saveAbilityProfile(
     profileId: string,
     resumeId: string,
