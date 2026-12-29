@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     batchRestMaxMs: 300000,
     candidateCapPerRun: 100,
     aiConcurrency: 2,
+    sourceBatchSize: 5,
   },
   dedupe: {
     companyTitleWindowDays: 90,

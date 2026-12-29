@@ -32,6 +32,7 @@ export const safetySettingsSchema = z.object({
   batchRestMaxMs: z.number().int().min(0),
   candidateCapPerRun: z.number().int().positive(),
   aiConcurrency: z.number().int().min(1).max(8),
+  sourceBatchSize: z.number().int().min(1).default(DEFAULT_SETTINGS.safety.sourceBatchSize),
 });
 
 export const dedupeSettingsSchema = z.object({

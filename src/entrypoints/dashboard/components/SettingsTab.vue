@@ -201,7 +201,11 @@ onMounted(() => {
         <label class="field">批次最小休息（秒）<input v-model="form.batchRestMinSec" /></label>
         <label class="field">批次最大休息（秒）<input v-model="form.batchRestMaxSec" /></label>
         <label class="field">AI 并发数（1-8）<input v-model="form.aiConcurrency" /></label>
+        <label class="field">两源交替批量（岗位数）<input v-model="form.sourceBatchSize" /></label>
       </div>
+      <p class="muted">
+        岗位来源选“两者都跑”时，条件搜索与首页推荐会按该数量交替执行。
+      </p>
       <div class="divider"></div>
       <h3 class="section-title">去重规则</h3>
       <div class="grid-2">

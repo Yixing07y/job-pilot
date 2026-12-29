@@ -35,6 +35,7 @@ export interface SafetySettings {
   batchRestMaxMs: number;
   candidateCapPerRun: number;
   aiConcurrency: number;
+  sourceBatchSize: number;
 }
 
 export interface DedupeSettings {

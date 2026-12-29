@@ -16,6 +16,7 @@ export interface SettingsForm {
   batchRestMaxSec: string;
   candidateCapPerRun: string;
   aiConcurrency: string;
+  sourceBatchSize: string;
   companyTitleWindowDays: string;
 }
 
@@ -34,6 +35,7 @@ export function emptySettingsForm(): SettingsForm {
     batchRestMaxSec: '300',
     candidateCapPerRun: '100',
     aiConcurrency: '2',
+    sourceBatchSize: '5',
     companyTitleWindowDays: '90',
   };
 }
@@ -53,6 +55,7 @@ export function settingsToForm(view: SettingsView): SettingsForm {
     batchRestMaxSec: String(view.safety.batchRestMaxMs / 1000),
     candidateCapPerRun: String(view.safety.candidateCapPerRun),
     aiConcurrency: String(view.safety.aiConcurrency),
+    sourceBatchSize: String(view.safety.sourceBatchSize),
     companyTitleWindowDays: String(view.dedupe.companyTitleWindowDays),
   };
 }
@@ -92,6 +95,7 @@ export function formToSavePayload(form: SettingsForm): {
   if (batchRestMaxMs < batchRestMinMs) throw new Error('批次最大休息不能小于最小休息');
   const candidateCapPerRun = parseInteger(form.candidateCapPerRun, '单轮候选上限', 1);
   const aiConcurrency = parseInteger(form.aiConcurrency, 'AI 并发数', 1, 8);
+  const sourceBatchSize = parseInteger(form.sourceBatchSize, '两源交替批量', 1);
   const companyTitleWindowDays = parseInteger(form.companyTitleWindowDays, '同公司同岗位窗口');
 
   const apiKey = form.apiKey.trim();
@@ -114,6 +118,7 @@ export function formToSavePayload(form: SettingsForm): {
       batchRestMaxMs,
       candidateCapPerRun,
       aiConcurrency,
+      sourceBatchSize,
     },
     dedupe: { companyTitleWindowDays },
   };

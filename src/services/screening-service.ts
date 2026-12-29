@@ -1,4 +1,5 @@
 import { PROMPT_VERSION } from '@/core/constants';
+import { DEFAULT_SETTINGS } from '@/core/defaults';
 import { addCompanyTitleContact, checkDedupe, type DedupeContext } from '@/core/dedupe';
 import { coarseRejectReason } from '@/core/coarse-filter';
 import { hashText } from '@/core/hash';
@@ -15,6 +16,7 @@ import type {
   RunItem,
   RunProgressEvent,
   RunRecord,
+  SearchQuery,
 } from '@/core/types';
 import { RiskControlError, type BossAdapter } from '@/boss/adapter';
 import type { Repositories } from '@/storage/repositories';
@@ -319,7 +321,7 @@ export class ScreeningService {
       return true;
     };
 
-    if (run.source === 'search' || run.source === 'both') {
+    if (run.source === 'search') {
       const keyword = pickSearchKeyword(criteria.data, this.deps.random ?? Math.random);
       const queries = keyword ? buildSearchQueries(criteria.data, { keyword }) : [];
       for (let index = 0; index < queries.length; index += 1) {
@@ -342,11 +344,82 @@ export class ScreeningService {
       }
     }
 
+    if (run.source === 'both') {
+      const batchSize = Math.max(
+        1,
+        Math.floor(settings.safety.sourceBatchSize || DEFAULT_SETTINGS.safety.sourceBatchSize),
+      );
+      const random = this.deps.random ?? Math.random;
+      const searchQueries = buildSearchQueries(criteria.data);
+      const exhaustedQueries = new Set<string>();
+      const queryKey = (query: SearchQuery): string =>
+        `${query.keyword}|${query.city}|${query.jobType ?? ''}`;
+      let recommendExhausted = false;
+
+      const processBatch = async (cards: JobCard[]): Promise<void> => {
+        for (const card of cards) {
+          if (!(await processCard(card))) break;
+          if (control.stopped || run.status !== 'running' || candidatesEntered >= cap) break;
+        }
+        await persist();
+      };
+
+      const takeSearchBatch = async (limit: number): Promise<JobCard[]> => {
+        while (!control.stopped && run.status === 'running' && candidatesEntered < cap) {
+          const available = searchQueries.filter(
+            (query) => !exhaustedQueries.has(queryKey(query)),
+          );
+          if (available.length === 0) return [];
+          const index = Math.min(
+            available.length - 1,
+            Math.max(0, Math.floor(random() * available.length)),
+          );
+          const query = available[index]!;
+          const cards = await adapter.search(query, limit, {
+            excludeJobIds: excludeJobIds(),
+          });
+          if (cards.length > 0) {
+            const queryIndex = searchQueries.indexOf(query);
+            run.checkpoint = { queryIndex, keywordIndex: queryIndex };
+            return cards;
+          }
+          exhaustedQueries.add(queryKey(query));
+        }
+        return [];
+      };
+
+      const takeRecommendBatch = async (limit: number): Promise<JobCard[]> => {
+        if (recommendExhausted) return [];
+        const cards = await adapter.scanRecommend(limit, {
+          excludeJobIds: excludeJobIds(),
+        });
+        if (cards.length === 0) recommendExhausted = true;
+        return cards;
+      };
+
+      while (!control.stopped && run.status === 'running' && candidatesEntered < cap) {
+        const searchDone =
+          searchQueries.length === 0 || exhaustedQueries.size >= searchQueries.length;
+        if (searchDone && recommendExhausted) break;
+        if (!searchDone) {
+          const searchLimit = Math.max(1, Math.min(batchSize, cap - candidatesEntered));
+          const searchCards = await takeSearchBatch(searchLimit);
+          if (searchCards.length > 0) await processBatch(searchCards);
+        }
+        if (control.stopped || run.status !== 'running' || candidatesEntered >= cap) break;
+        if (!recommendExhausted) {
+          const recommendLimit = Math.max(1, Math.min(batchSize, cap - candidatesEntered));
+          const recommendCards = await takeRecommendBatch(recommendLimit);
+          if (recommendCards.length > 0) await processBatch(recommendCards);
+        }
+      }
+    }
+
     if (
       !control.stopped &&
       run.status === 'running' &&
       candidatesEntered < cap &&
-      (run.source === 'recommend' || run.source === 'both')
+      run.source === 'recommend'
     ) {
       const cards = await adapter.scanRecommend(Math.max(1, cap - candidatesEntered), {
         excludeJobIds: excludeJobIds(),

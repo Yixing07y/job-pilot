@@ -323,6 +323,7 @@ describe('Repositories', () => {
           batchRestMaxMs: 2,
           candidateCapPerRun: 100,
           aiConcurrency: 2,
+          sourceBatchSize: 5,
         },
         dedupe: { companyTitleWindowDays: 90 },
         ai: { baseUrl: 'https://api.example.com/v1', model: 'm' },

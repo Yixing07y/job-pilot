@@ -11,6 +11,7 @@ describe('defaults', () => {
     expect(DEFAULT_SETTINGS.safety.dailyCap).toBe(40);
     expect(DEFAULT_SETTINGS.safety.perRunCap).toBe(20);
     expect(DEFAULT_SETTINGS.safety.candidateCapPerRun).toBe(100);
+    expect(DEFAULT_SETTINGS.safety.sourceBatchSize).toBe(5);
     expect(DEFAULT_SETTINGS.dedupe.companyTitleWindowDays).toBe(90);
   });
 

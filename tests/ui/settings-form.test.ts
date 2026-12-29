@@ -23,6 +23,7 @@ const view: SettingsView = {
     batchRestMaxMs: 300000,
     candidateCapPerRun: 100,
     aiConcurrency: 2,
+    sourceBatchSize: 5,
   },
   dedupe: { companyTitleWindowDays: 90 },
 };
@@ -32,6 +33,7 @@ describe('settings form', () => {
     const form = settingsToForm(view);
     expect(form.minIntervalSec).toBe('12');
     expect(form.batchRestMaxSec).toBe('300');
+    expect(form.sourceBatchSize).toBe('5');
     const payload = formToSavePayload(form);
     expect(payload.ai).toEqual({
       baseUrl: 'https://api.example.com/v1',
@@ -58,5 +60,6 @@ describe('settings form', () => {
       formToSavePayload({ ...form, batchRestMinSec: '10', batchRestMaxSec: '5' }),
     ).toThrow('批次最大休息');
     expect(() => formToSavePayload({ ...form, dailyCap: '151' })).toThrow('每日上限');
+    expect(() => formToSavePayload({ ...form, sourceBatchSize: '0' })).toThrow('两源交替批量');
   });
 });

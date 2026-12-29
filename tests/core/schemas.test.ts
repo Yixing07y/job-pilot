@@ -20,6 +20,18 @@ describe('schemas', () => {
     expect(parseSettings(undefined)).toEqual(DEFAULT_SETTINGS);
   });
 
+  it('fills sourceBatchSize default for legacy stored settings', () => {
+    const legacy = {
+      ...DEFAULT_SETTINGS,
+      ai: { ...DEFAULT_SETTINGS.ai, baseUrl: 'https://api.example.com/v1', model: 'm' },
+      safety: { ...DEFAULT_SETTINGS.safety } as Record<string, unknown>,
+    };
+    delete legacy.safety.sourceBatchSize;
+    const parsed = parseSettings(legacy);
+    expect(parsed.safety.sourceBatchSize).toBe(5);
+    expect(parsed.ai.baseUrl).toBe('https://api.example.com/v1');
+  });
+
   it('accepts the default criteria shape', () => {
     expect(criteriaDataSchema.parse(EMPTY_CRITERIA)).toEqual(EMPTY_CRITERIA);
   });
