@@ -57,6 +57,28 @@ describe('content actions', () => {
     expect(result.reachedEnd).toBe(false);
   });
 
+  it('skips excluded job ids and keeps scanning until it collects enough new cards', async () => {
+    const doc = fixture('search.html');
+    const result = await scanCurrentList(doc, 'search', {
+      maxCandidates: 1,
+      excludeJobIds: ['job-1'],
+      wait: async () => undefined,
+      scrollToBottom: () => undefined,
+    });
+    expect(result.jobs.map((job) => job.jobId)).toEqual(['job-2']);
+    expect(result.reachedEnd).toBe(false);
+
+    const noneLeft = await scanCurrentList(doc, 'search', {
+      maxCandidates: 10,
+      excludeJobIds: ['job-1', 'job-2'],
+      wait: async () => undefined,
+      scrollToBottom: () => undefined,
+      maxNoNewRounds: 2,
+    });
+    expect(noneLeft.jobs).toEqual([]);
+    expect(noneLeft.reachedEnd).toBe(true);
+  });
+
   it('returns risk signal and partial results immediately', async () => {
     const doc = fixture('risk.html');
     const result = await scanCurrentList(doc, 'search', {

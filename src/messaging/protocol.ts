@@ -32,7 +32,7 @@ export interface BackgroundEnvelope {
 export type ContentRequest =
   | { command: 'ping' }
   | { command: 'selfCheck' }
-  | { command: 'scanList'; source: JobSource; maxCandidates: number }
+  | { command: 'scanList'; source: JobSource; maxCandidates: number; excludeJobIds?: string[] }
   | { command: 'extractDetail'; card: JobCard }
   | { command: 'greet'; job: JobDetail }
   | { command: 'detectRisk' };

@@ -25,6 +25,7 @@ function context(overrides: Partial<DedupeContext> = {}): DedupeContext {
     appliedJobIds: new Set(),
     activeJobIds: new Set(),
     evaluatedJobIds: new Set(),
+    filteredJobIds: new Set(),
     contactedHrKeys: new Set(),
     contactedCompanyTitles: [],
     companyTitleWindowDays: 90,
@@ -42,6 +43,7 @@ describe('dedupe', () => {
   it('blocks an active queued or evaluated job id', () => {
     expect(checkDedupe(job(), context({ activeJobIds: new Set(['job-1']) }), now).duplicate).toBe(true);
     expect(checkDedupe(job(), context({ evaluatedJobIds: new Set(['job-1']) }), now).duplicate).toBe(true);
+    expect(checkDedupe(job(), context({ filteredJobIds: new Set(['job-1']) }), now).duplicate).toBe(true);
   });
 
   it('blocks a job that BOSS says is already contacted', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_CRITERIA } from '@/core/defaults';
-import { buildSearchQueries } from '@/core/search-plan';
+import { buildSearchQueries, pickSearchKeyword } from '@/core/search-plan';
 import type { CriteriaData } from '@/core/types';
 
 describe('buildSearchQueries', () => {
@@ -78,5 +78,40 @@ describe('buildSearchQueries', () => {
     const queries = buildSearchQueries(criteria);
     expect(queries.map((query) => query.jobType)).toEqual(['全职', '实习']);
     expect(queries[0]?.experienceLabels).toBeUndefined();
+  });
+
+  it('picks a single random keyword per run', () => {
+    const criteria: CriteriaData = {
+      ...EMPTY_CRITERIA,
+      searchKeywords: ['Java开发', '后端开发', 'Java'],
+    };
+    expect(pickSearchKeyword(criteria, () => 0)).toBe('Java开发');
+    expect(pickSearchKeyword(criteria, () => 0.5)).toBe('后端开发');
+    expect(pickSearchKeyword(criteria, () => 0.999)).toBe('Java');
+    expect(
+      pickSearchKeyword(
+        { ...EMPTY_CRITERIA, searchKeywords: [], directions: { primary: ['后端开发'], acceptable: [], excluded: [] } },
+        () => 0,
+      ),
+    ).toBe('后端开发');
+    expect(pickSearchKeyword(EMPTY_CRITERIA, () => 0)).toBeNull();
+  });
+
+  it('builds queries for the selected keyword only, keeping city and job type as filters', () => {
+    const criteria: CriteriaData = {
+      ...EMPTY_CRITERIA,
+      searchKeywords: ['Java开发', '后端开发'],
+      cities: ['杭州', '上海'],
+      jobTypes: ['全职', '实习'],
+    };
+    const queries = buildSearchQueries(criteria, { keyword: '后端开发' });
+    expect(queries).toHaveLength(4);
+    expect(queries.every((query) => query.keyword === '后端开发')).toBe(true);
+    expect(queries.map((query) => `${query.city}|${query.jobType}`)).toEqual([
+      '杭州|全职',
+      '杭州|实习',
+      '上海|全职',
+      '上海|实习',
+    ]);
   });
 });

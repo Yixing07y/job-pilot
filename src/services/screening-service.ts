@@ -3,7 +3,7 @@ import { addCompanyTitleContact, checkDedupe, type DedupeContext } from '@/core/
 import { coarseRejectReason } from '@/core/coarse-filter';
 import { hashText } from '@/core/hash';
 import { companyTitleKeyFor, hrKeyFor } from '@/core/normalize';
-import { buildSearchQueries } from '@/core/search-plan';
+import { buildSearchQueries, pickSearchKeyword } from '@/core/search-plan';
 import type {
   AbilityProfileRecord,
   AppSettings,
@@ -26,6 +26,7 @@ export interface ScreeningDeps {
   repos: Repositories;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
+  random?: () => number;
   onProgress?: (event: RunProgressEvent) => void;
   deliverQueueItem?: (queueItemId: string) => Promise<void>;
 }
@@ -68,6 +69,24 @@ export class ScreeningService {
       });
     };
 
+    const markFiltered = async (card: JobCard, reason: string): Promise<void> => {
+      ctx.filteredJobIds.add(card.jobId);
+      await repos.saveFilteredJob({
+        profileId: run.profileId,
+        jobId: card.jobId,
+        criteriaVersion: criteria.version,
+        reason,
+      });
+    };
+
+    const excludeJobIds = (): string[] => [
+      ...ctx.appliedJobIds,
+      ...ctx.activeJobIds,
+      ...ctx.evaluatedJobIds,
+      ...ctx.filteredJobIds,
+      ...processed,
+    ];
+
     const recordItem = async (
       card: JobCard,
       stage: RunItem['stage'],
@@ -90,6 +109,15 @@ export class ScreeningService {
     const processCard = async (card: JobCard): Promise<boolean> => {
       if (control.stopped || run.status !== 'running') return false;
       if (processed.has(card.jobId)) return true;
+      if (
+        ctx.appliedJobIds.has(card.jobId) ||
+        ctx.activeJobIds.has(card.jobId) ||
+        ctx.evaluatedJobIds.has(card.jobId) ||
+        ctx.filteredJobIds.has(card.jobId)
+      ) {
+        processed.add(card.jobId);
+        return true;
+      }
       processed.add(card.jobId);
       run.counters.collected += 1;
 
@@ -111,6 +139,7 @@ export class ScreeningService {
           addCompanyTitleContact(ctx, companyTitleKey, now());
         }
         run.counters.coarseRejected += 1;
+        await markFiltered(card, 'BOSS 显示已沟通');
         await recordItem(card, 'coarse', 'rejected', 'BOSS 显示已沟通');
         await persist();
         return true;
@@ -119,7 +148,9 @@ export class ScreeningService {
       const dedupe = checkDedupe(card, ctx, now());
       if (dedupe.duplicate) {
         run.counters.coarseRejected += 1;
-        await recordItem(card, 'coarse', 'rejected', dedupe.reason ?? '重复岗位');
+        const reason = dedupe.reason ?? '重复岗位';
+        await markFiltered(card, reason);
+        await recordItem(card, 'coarse', 'rejected', reason);
         await persist();
         return true;
       }
@@ -127,6 +158,7 @@ export class ScreeningService {
       const coarseReason = coarseRejectReason(card, criteria.data);
       if (coarseReason) {
         run.counters.coarseRejected += 1;
+        await markFiltered(card, coarseReason);
         await recordItem(card, 'coarse', 'rejected', coarseReason);
         await persist();
         return true;
@@ -288,7 +320,8 @@ export class ScreeningService {
     };
 
     if (run.source === 'search' || run.source === 'both') {
-      const queries = buildSearchQueries(criteria.data);
+      const keyword = pickSearchKeyword(criteria.data, this.deps.random ?? Math.random);
+      const queries = keyword ? buildSearchQueries(criteria.data, { keyword }) : [];
       for (let index = 0; index < queries.length; index += 1) {
         if (control.stopped || run.status !== 'running' || candidatesEntered >= cap) break;
         const query = queries[index]!;
@@ -296,7 +329,9 @@ export class ScreeningService {
         const remainingCandidates = cap - candidatesEntered;
         const queryCandidateLimit = Math.max(1, Math.ceil(remainingCandidates / remainingQueries));
         const enteredAtStart = candidatesEntered;
-        const cards = await adapter.search(query, queryCandidateLimit);
+        const cards = await adapter.search(query, queryCandidateLimit, {
+          excludeJobIds: excludeJobIds(),
+        });
         for (const card of cards) {
           if (!(await processCard(card))) break;
           if (candidatesEntered - enteredAtStart >= queryCandidateLimit) break;
@@ -313,7 +348,9 @@ export class ScreeningService {
       candidatesEntered < cap &&
       (run.source === 'recommend' || run.source === 'both')
     ) {
-      const cards = await adapter.scanRecommend(Math.max(1, cap - candidatesEntered));
+      const cards = await adapter.scanRecommend(Math.max(1, cap - candidatesEntered), {
+        excludeJobIds: excludeJobIds(),
+      });
       for (const card of cards) {
         if (!(await processCard(card))) break;
         if (control.stopped || run.status !== 'running' || candidatesEntered >= cap) break;

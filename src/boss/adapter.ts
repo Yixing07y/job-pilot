@@ -24,10 +24,14 @@ export class AdapterSelfCheckError extends Error {
   }
 }
 
+export interface SearchScanOptions {
+  excludeJobIds?: string[];
+}
+
 export interface BossAdapter {
   selfCheck(): Promise<AdapterSelfCheck>;
-  search(query: SearchQuery, maxCandidates: number): Promise<JobCard[]>;
-  scanRecommend(maxCandidates: number): Promise<JobCard[]>;
+  search(query: SearchQuery, maxCandidates: number, options?: SearchScanOptions): Promise<JobCard[]>;
+  scanRecommend(maxCandidates: number, options?: SearchScanOptions): Promise<JobCard[]>;
   getDetail(card: JobCard): Promise<JobDetail>;
   getDetailOnJobPage?(card: JobCard): Promise<JobDetail>;
   greet(job: JobDetail): Promise<GreetOutcome>;

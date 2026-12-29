@@ -10,6 +10,7 @@ export interface DedupeContext {
   appliedJobIds: Set<string>;
   activeJobIds: Set<string>;
   evaluatedJobIds: Set<string>;
+  filteredJobIds: Set<string>;
   contactedHrKeys: Set<string>;
   contactedCompanyTitles: CompanyTitleContact[];
   companyTitleWindowDays: number;
@@ -48,6 +49,9 @@ export function checkDedupe(job: JobCard, ctx: DedupeContext, now: number): Dedu
   }
   if (ctx.evaluatedJobIds.has(job.jobId)) {
     return { duplicate: true, reason: `岗位 ID 在当前条件下已评估：${job.jobId}`, sameHrContacted, hrKey };
+  }
+  if (ctx.filteredJobIds.has(job.jobId)) {
+    return { duplicate: true, reason: `岗位 ID 在历史条件下已过滤：${job.jobId}`, sameHrContacted, hrKey };
   }
   if (job.bossContacted) {
     return { duplicate: true, reason: `BOSS 显示已沟通：${job.title}`, sameHrContacted, hrKey };

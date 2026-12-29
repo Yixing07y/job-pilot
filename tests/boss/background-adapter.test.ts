@@ -59,6 +59,22 @@ describe('BossTabAdapter', () => {
     expect(send).toHaveBeenCalledWith(7, { command: 'scanList', source: 'recommend', maxCandidates: 5 });
   });
 
+  it('passes excluded job ids to the list scanner', async () => {
+    const { api, send } = tabsWith({
+      scanList: { ok: true, data: { jobs: [card], reachedEnd: false, risk: null } },
+    });
+    const adapter = new BossTabAdapter(api);
+    await adapter.search({ keyword: 'Java', city: '杭州', jobType: '全职' }, 10, {
+      excludeJobIds: ['job-old'],
+    });
+    expect(send).toHaveBeenCalledWith(7, {
+      command: 'scanList',
+      source: 'search',
+      maxCandidates: 10,
+      excludeJobIds: ['job-old'],
+    });
+  });
+
   it('converts risk signals into RiskControlError', async () => {
     const { api } = tabsWith({
       scanList: { ok: true, data: { jobs: [], reachedEnd: false, risk: { code: 'captcha', message: '验证码' } } },

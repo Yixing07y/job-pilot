@@ -288,8 +288,9 @@ describe('integration: screen -> apply -> rescan', () => {
       mode: 'screen',
       source: 'search',
     });
+    expect(rescanRun.counters.collected).toBe(0);
     expect(rescanRun.counters.queued).toBe(0);
-    expect(rescanRun.counters.coarseRejected).toBe(2);
+    expect(rescanRun.counters.coarseRejected).toBe(0);
     expect(rescanAdapter.detailCalls).toBe(0);
     expect(rescanAi.completeJson).not.toHaveBeenCalled();
   });

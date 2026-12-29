@@ -6,6 +6,7 @@ import type {
   ContactedHr,
   CriteriaRecord,
   EvaluationRecord,
+  FilteredJobRecord,
   JobRecord,
   ManualFollowup,
   ProfileRecord,
@@ -29,6 +30,7 @@ export const APP_STORE_NAMES = [
   'runs',
   'run_items',
   'activity_logs',
+  'filtered_jobs',
 ] as const;
 
 export interface AppDB extends DBSchema {
@@ -73,10 +75,15 @@ export interface AppDB extends DBSchema {
     indexes: { 'by-run': string };
   };
   activity_logs: { key: string; value: ActivityLog };
+  filtered_jobs: {
+    key: string;
+    value: FilteredJobRecord;
+    indexes: { 'by-profile': string };
+  };
 }
 
 export async function openAppDb(name = 'job-pilot'): Promise<IDBPDatabase<AppDB>> {
-  return openDB<AppDB>(name, 2, {
+  return openDB<AppDB>(name, 3, {
     upgrade(db, oldVersion) {
       if (oldVersion < 1) {
         db.createObjectStore('profiles', { keyPath: 'id' });
@@ -115,6 +122,10 @@ export async function openAppDb(name = 'job-pilot'): Promise<IDBPDatabase<AppDB>
       }
       if (oldVersion < 2) {
         db.createObjectStore('activity_logs', { keyPath: 'id' });
+      }
+      if (oldVersion < 3) {
+        const filtered = db.createObjectStore('filtered_jobs', { keyPath: 'id' });
+        filtered.createIndex('by-profile', 'profileId');
       }
     },
   });

@@ -24,6 +24,7 @@ function normalize(text: string): string {
 
 export interface ScanListOptions {
   maxCandidates: number;
+  excludeJobIds?: string[];
   wait: (ms: number) => Promise<void>;
   scrollToBottom: () => void;
   maxNoNewRounds?: number;
@@ -43,6 +44,7 @@ export async function scanCurrentList(
 ): Promise<ScanListResult> {
   const seen = new Map<string, JobCard>();
   const limit = Math.max(1, options.maxCandidates);
+  const excluded = new Set(options.excludeJobIds ?? []);
   const maxNoNewRounds = options.maxNoNewRounds ?? 2;
   let noNewRounds = 0;
 
@@ -54,7 +56,7 @@ export async function scanCurrentList(
     const cards = extractJobCards(doc, source);
     let added = 0;
     for (const card of cards) {
-      if (!seen.has(card.jobId)) {
+      if (!excluded.has(card.jobId) && !seen.has(card.jobId)) {
         seen.set(card.jobId, card);
         added += 1;
       }

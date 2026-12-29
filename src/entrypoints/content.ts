@@ -49,6 +49,7 @@ async function handleRequest(request: ContentRequest): Promise<unknown> {
       await waitForList(request.source);
       const result = await scanCurrentList(document, request.source, {
         maxCandidates: request.maxCandidates,
+        excludeJobIds: request.excludeJobIds,
         wait,
         scrollToBottom: () => window.scrollTo(0, document.body.scrollHeight),
       });

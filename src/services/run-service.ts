@@ -121,6 +121,7 @@ export class RunService {
       repos,
       now,
       sleep: this.deps.sleep,
+      random: this.deps.random,
       onProgress,
       deliverQueueItem: deliverySession
         ? async (queueItemId) => {

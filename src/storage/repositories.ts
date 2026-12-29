@@ -14,6 +14,7 @@ import type {
   CriteriaData,
   CriteriaRecord,
   EvaluationRecord,
+  FilteredJobRecord,
   JobRecord,
   ManualFollowup,
   ProfileRecord,
@@ -26,6 +27,7 @@ import type {
 import { APP_STORE_NAMES, type AppDB } from './db';
 
 const MAX_ACTIVITY_LOGS = 500;
+const FILTERED_JOB_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export class Repositories {
   constructor(
@@ -173,6 +175,29 @@ export class Repositories {
 
   async saveEvaluation(record: EvaluationRecord): Promise<void> {
     await this.db.put('evaluations', record);
+  }
+
+  async saveFilteredJob(input: {
+    profileId: string;
+    jobId: string;
+    criteriaVersion: number;
+    reason: string;
+  }): Promise<FilteredJobRecord> {
+    const record: FilteredJobRecord = {
+      id: `${input.profileId}:${input.jobId}`,
+      profileId: input.profileId,
+      jobId: input.jobId,
+      criteriaVersion: input.criteriaVersion,
+      reason: input.reason,
+      filteredAt: this.now(),
+    };
+    await this.db.put('filtered_jobs', record);
+    return record;
+  }
+
+  async listFilteredJobs(profileId: string): Promise<FilteredJobRecord[]> {
+    const rows = await this.db.getAllFromIndex('filtered_jobs', 'by-profile', profileId);
+    return rows.sort((a, b) => b.filteredAt - a.filteredAt);
   }
 
   async getEvaluation(id: string): Promise<EvaluationRecord | null> {
@@ -364,12 +389,13 @@ export class Repositories {
     criteriaVersion: number;
     promptVersion: string;
   }): Promise<DedupeContext> {
-    const [attempts, queue, manual, contacts, evaluations] = await Promise.all([
+    const [attempts, queue, manual, contacts, evaluations, filteredJobs] = await Promise.all([
       this.db.getAll('application_attempts'),
       this.db.getAll('queue_items'),
       this.db.getAll('manual_followups'),
       this.db.getAll('contacted_hrs'),
       this.db.getAll('evaluations'),
+      this.db.getAll('filtered_jobs'),
     ]);
 
     const appliedJobIds = new Set(
@@ -378,6 +404,17 @@ export class Repositories {
         .map((attempt) => attempt.jobId),
     );
     const activeJobIds = new Set([...queue.map((item) => item.jobId), ...manual.map((item) => item.jobId)]);
+    const now = this.now();
+    const filteredJobIds = new Set(
+      filteredJobs
+        .filter(
+          (record) =>
+            record.profileId === input.profileId &&
+            record.criteriaVersion === input.criteriaVersion &&
+            now - record.filteredAt <= FILTERED_JOB_TTL_MS,
+        )
+        .map((record) => record.jobId),
+    );
     const evaluatedJobIds = new Set(
       evaluations
         .filter(
@@ -395,6 +432,7 @@ export class Repositories {
       appliedJobIds,
       activeJobIds,
       evaluatedJobIds,
+      filteredJobIds,
       contactedHrKeys: new Set(contacts.map((contact) => contact.hrKey)),
       contactedCompanyTitles: [],
       companyTitleWindowDays: input.companyTitleWindowDays,

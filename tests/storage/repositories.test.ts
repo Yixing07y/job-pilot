@@ -108,6 +108,40 @@ describe('Repositories', () => {
     expect((await repos.getEvaluation('eval-1'))?.jobId).toBe('job-1');
   });
 
+  it('persists filtered jobs for dedupe scoped by criteria version', async () => {
+    const { repos } = await setup();
+    await repos.saveFilteredJob({
+      profileId: DEFAULT_PROFILE_ID,
+      jobId: 'job-filtered',
+      criteriaVersion: 2,
+      reason: '城市不符合：北京',
+    });
+    const saved = await repos.listFilteredJobs(DEFAULT_PROFILE_ID);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      profileId: DEFAULT_PROFILE_ID,
+      jobId: 'job-filtered',
+      criteriaVersion: 2,
+      reason: '城市不符合：北京',
+    });
+    const matching = await repos.buildDedupeContext({
+      profileId: DEFAULT_PROFILE_ID,
+      companyTitleWindowDays: 90,
+      abilityVersion: 1,
+      criteriaVersion: 2,
+      promptVersion: '2026-12-28.v3',
+    });
+    expect(matching.filteredJobIds.has('job-filtered')).toBe(true);
+    const stale = await repos.buildDedupeContext({
+      profileId: DEFAULT_PROFILE_ID,
+      companyTitleWindowDays: 90,
+      abilityVersion: 1,
+      criteriaVersion: 3,
+      promptVersion: '2026-12-28.v3',
+    });
+    expect(stale.filteredJobIds.has('job-filtered')).toBe(false);
+  });
+
   it('manages queue items, manual follow-ups, contacts and attempts', async () => {
     const { repos } = await setup();
     const first = await repos.addQueueItem({ jobId: 'job-1', profileId: DEFAULT_PROFILE_ID, fromRunId: 'run-1', evaluationId: 'eval-1' });

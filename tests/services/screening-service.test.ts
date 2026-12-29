@@ -148,6 +148,7 @@ function makeAi(responses: Array<AiEvaluation | Error>) {
 class FakeAdapter implements BossAdapter {
   detailCalls = 0;
   searchCalls = 0;
+  searchExcludeJobIds: string[][] = [];
   constructor(
     private readonly cards: JobCard[],
     private readonly details: Record<string, JobDetail>,
@@ -156,8 +157,13 @@ class FakeAdapter implements BossAdapter {
   async selfCheck() {
     return { ok: true, issues: [], url: 'https://www.zhipin.com/' };
   }
-  async search(): Promise<JobCard[]> {
+  async search(
+    _query: SearchQuery,
+    _maxCandidates: number,
+    options?: { excludeJobIds?: string[] },
+  ): Promise<JobCard[]> {
     this.searchCalls += 1;
+    this.searchExcludeJobIds.push(options?.excludeJobIds ?? []);
     if (this.riskOnSearch) throw new RiskControlError('captcha', '检测到安全验证');
     return this.cards;
   }
@@ -297,11 +303,50 @@ describe('ScreeningService', () => {
 
     await service.run(run, ability, criteria, DEFAULT_SETTINGS);
 
-    expect(run.counters.collected).toBe(1);
-    expect(run.counters.coarseRejected).toBe(1);
+    expect(run.counters.collected).toBe(0);
+    expect(run.counters.coarseRejected).toBe(0);
+    expect(adapter.searchExcludeJobIds[0]).toContain('job-applied');
     expect(adapter.detailCalls).toBe(0);
     expect(completeJson).not.toHaveBeenCalled();
     expect(await repos.listQueueItems()).toEqual([]);
+    expect(await repos.listRunItems(run.id)).toEqual([]);
+  });
+
+  it('persists coarse-filtered jobs and silently skips them on later runs with the same criteria', async () => {
+    const { repos, ability, criteria } = await setupRepos();
+    const card = makeCard('job-teacher', { title: '教师' });
+    const adapter = new FakeAdapter([card], {});
+    const { ai } = makeAi([]);
+    const service = new ScreeningService({
+      adapter,
+      evaluation: new EvaluationService({ ai, store: repos, now: () => now }),
+      repos,
+      now: () => now,
+      sleep: async () => undefined,
+    });
+    const firstRun = makeRun(ability, criteria);
+    await service.run(firstRun, ability, criteria, DEFAULT_SETTINGS);
+    expect(firstRun.counters.collected).toBe(1);
+    expect(firstRun.counters.coarseRejected).toBe(1);
+    expect((await repos.listRunItems(firstRun.id)).map((item) => item.reason)[0]).toContain(
+      '排除词',
+    );
+    expect((await repos.listFilteredJobs(DEFAULT_PROFILE_ID)).map((item) => item.jobId)).toEqual([
+      'job-teacher',
+    ]);
+
+    const secondRun = { ...makeRun(ability, criteria), id: 'run-test-2' };
+    await service.run(secondRun, ability, criteria, DEFAULT_SETTINGS);
+    expect(adapter.searchExcludeJobIds.at(-1)).toContain('job-teacher');
+    expect(secondRun.counters.collected).toBe(0);
+    expect(secondRun.counters.coarseRejected).toBe(0);
+    expect(await repos.listRunItems(secondRun.id)).toEqual([]);
+
+    const nextCriteria = await repos.saveCriteria(DEFAULT_PROFILE_ID, criteria.data, true);
+    const thirdRun = { ...makeRun(ability, nextCriteria), id: 'run-test-3' };
+    await service.run(thirdRun, ability, nextCriteria, DEFAULT_SETTINGS);
+    expect(adapter.searchExcludeJobIds.at(-1)).not.toContain('job-teacher');
+    expect(thirdRun.counters.coarseRejected).toBe(1);
   });
 
   it('detects contacted HR from detail-only HR info and routes to manual follow-up', async () => {
@@ -366,8 +411,8 @@ describe('ScreeningService', () => {
       selfCheck: async () => ({ ok: true, issues: [], url: 'https://www.zhipin.com/' }),
       search: async (query, maxCandidates) => {
         calls.push({ query, maxCandidates });
-        const next = cards[calls.length - 1];
-        return next ? [next] : [];
+        const start = (calls.length - 1) * 2;
+        return cards.slice(start, start + maxCandidates);
       },
       scanRecommend: async () => [],
       getDetail: async (card) => details[card.jobId]!,
@@ -387,12 +432,14 @@ describe('ScreeningService', () => {
       repos,
       now: () => now,
       sleep: async () => undefined,
+      random: () => 0,
     });
 
     await service.run(run, ability, criteria, settings);
 
-    expect(calls.map((call) => call.query.jobType)).toEqual(['实习', '全职', '实习', '全职']);
-    expect(calls.map((call) => call.maxCandidates)).toEqual([1, 1, 1, 1]);
+    expect(calls.map((call) => call.query.keyword)).toEqual(['Java开发', 'Java开发']);
+    expect(calls.map((call) => call.query.jobType)).toEqual(['实习', '全职']);
+    expect(calls.map((call) => call.maxCandidates)).toEqual([2, 2]);
     expect(run.counters.queued).toBe(4);
   });
 

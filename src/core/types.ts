@@ -228,6 +228,15 @@ export interface EvaluationRecord {
   createdAt: number;
 }
 
+export interface FilteredJobRecord {
+  id: string;
+  profileId: string;
+  jobId: string;
+  criteriaVersion: number;
+  reason: string;
+  filteredAt: number;
+}
+
 export interface QueueItem {
   id: string;
   jobId: string;

@@ -8,6 +8,7 @@ import type {
   RiskSignal,
   SearchQuery,
 } from '@/core/types';
+import type { SearchScanOptions } from './adapter';
 import type {
   ContentDataMap,
   ContentRequest,
@@ -48,26 +49,34 @@ export class BossTabAdapter implements BossAdapter {
     return this.call<ContentDataMap['selfCheck']>({ command: 'selfCheck' });
   }
 
-  async search(query: SearchQuery, maxCandidates: number): Promise<JobCard[]> {
+  async search(
+    query: SearchQuery,
+    maxCandidates: number,
+    options?: SearchScanOptions,
+  ): Promise<JobCard[]> {
     const tabId = await this.getTabId();
     await this.tabs.navigate(tabId, buildSearchUrl(query));
-    const data = await this.call<ContentDataMap['scanList']>({
-      command: 'scanList',
-      source: 'search',
+    const request = {
+      command: 'scanList' as const,
+      source: 'search' as const,
       maxCandidates,
-    });
+      ...(options?.excludeJobIds?.length ? { excludeJobIds: options.excludeJobIds } : {}),
+    };
+    const data = await this.call<ContentDataMap['scanList']>(request);
     this.throwIfRisk(data.risk);
     return data.jobs;
   }
 
-  async scanRecommend(maxCandidates: number): Promise<JobCard[]> {
+  async scanRecommend(maxCandidates: number, options?: SearchScanOptions): Promise<JobCard[]> {
     const tabId = await this.getTabId();
     await this.tabs.navigate(tabId, buildRecommendUrl());
-    const data = await this.call<ContentDataMap['scanList']>({
-      command: 'scanList',
-      source: 'recommend',
+    const request = {
+      command: 'scanList' as const,
+      source: 'recommend' as const,
       maxCandidates,
-    });
+      ...(options?.excludeJobIds?.length ? { excludeJobIds: options.excludeJobIds } : {}),
+    };
+    const data = await this.call<ContentDataMap['scanList']>(request);
     this.throwIfRisk(data.risk);
     return data.jobs;
   }

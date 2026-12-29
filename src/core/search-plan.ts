@@ -6,12 +6,31 @@ function unique(values: string[]): string[] {
   return [...new Set(values.map((value) => value.trim()).filter(Boolean))];
 }
 
-export function buildSearchQueries(criteria: CriteriaData): SearchQuery[] {
-  const keywords = unique(
+export function searchKeywordPool(criteria: CriteriaData): string[] {
+  return unique(
     criteria.searchKeywords.length > 0
       ? criteria.searchKeywords
       : [...criteria.directions.primary, ...criteria.directions.acceptable],
   );
+}
+
+export function pickSearchKeyword(
+  criteria: CriteriaData,
+  random: () => number = Math.random,
+): string | null {
+  const pool = searchKeywordPool(criteria);
+  if (pool.length === 0) return null;
+  const index = Math.min(pool.length - 1, Math.max(0, Math.floor(random() * pool.length)));
+  return pool[index] ?? null;
+}
+
+export function buildSearchQueries(
+  criteria: CriteriaData,
+  options?: { keyword?: string },
+): SearchQuery[] {
+  const keywords = options?.keyword
+    ? [options.keyword.trim()].filter(Boolean)
+    : searchKeywordPool(criteria);
   const cities = criteria.cities.length > 0 ? unique(criteria.cities) : [''];
   const jobTypes =
     criteria.jobTypes.length > 0
