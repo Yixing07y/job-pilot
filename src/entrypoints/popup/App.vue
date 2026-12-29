@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { browser } from 'wxt/browser';
 import { BOSS_DAILY_LIMIT, DEFAULT_PROFILE_ID } from '@/core/constants';
-import type { RunItem, RunSource } from '@/core/types';
+import type { RunItem } from '@/core/types';
 import type { RunStatusView } from '@/messaging/protocol';
 import { backgroundApi } from '@/ui/background-client';
 import {
@@ -19,8 +19,14 @@ import {
   shortText,
 } from '@/ui/format';
 import { getRepos } from '@/ui/repos';
+import {
+  readSavedSource,
+  resolveDisplaySource,
+  writeSavedSource,
+  type SelectableRunSource,
+} from '@/ui/popup-source';
 
-const source = ref<RunSource>('search');
+const source = ref<SelectableRunSource>(readSavedSource(window.localStorage));
 const status = ref<RunStatusView | null>(null);
 const error = ref('');
 const pendingCount = ref(0);
@@ -66,6 +72,7 @@ async function refresh(): Promise<void> {
       getRepos(),
     ]);
     status.value = runStatus;
+    source.value = resolveDisplaySource(source.value, runStatus.activeRun);
     const current = runStatus.activeRun ?? runStatus.latestRun;
     if (current) {
       const items = await repos.listRunItems(current.id);
@@ -153,6 +160,7 @@ function openDashboard(): void {
 }
 
 onMounted(() => {
+  watch(source, (value) => writeSavedSource(window.localStorage, value));
   void refresh();
   timer = window.setInterval(() => void refresh(), 1000);
 });
