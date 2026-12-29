@@ -5,10 +5,12 @@ import type {
   GreetOutcome,
   JobCard,
   JobDetail,
+  RecommendCategory,
   RiskSignal,
   SearchQuery,
 } from '@/core/types';
-import type { SearchScanOptions } from './adapter';
+import { recommendSourceMeta, searchSourceMeta } from '@/core/job-source';
+import type { RecommendScanOptions, SearchScanOptions } from './adapter';
 import type {
   ContentDataMap,
   ContentRequest,
@@ -64,10 +66,11 @@ export class BossTabAdapter implements BossAdapter {
     };
     const data = await this.call<ContentDataMap['scanList']>(request);
     this.throwIfRisk(data.risk);
-    return data.jobs;
+    const meta = searchSourceMeta(query);
+    return data.jobs.map((job) => ({ ...job, ...meta }));
   }
 
-  async scanRecommend(maxCandidates: number, options?: SearchScanOptions): Promise<JobCard[]> {
+  async scanRecommend(maxCandidates: number, options?: RecommendScanOptions): Promise<JobCard[]> {
     const tabId = await this.getTabId();
     await this.tabs.navigate(tabId, buildRecommendUrl());
     const request = {
@@ -75,10 +78,24 @@ export class BossTabAdapter implements BossAdapter {
       source: 'recommend' as const,
       maxCandidates,
       ...(options?.excludeJobIds?.length ? { excludeJobIds: options.excludeJobIds } : {}),
+      ...(options?.category ? { categoryIndex: options.category.index } : {}),
     };
     const data = await this.call<ContentDataMap['scanList']>(request);
     this.throwIfRisk(data.risk);
-    return data.jobs;
+    const meta = recommendSourceMeta(options?.category);
+    return data.jobs.map((job) => ({ ...job, ...meta }));
+  }
+
+  async getRecommendCategories(): Promise<RecommendCategory[]> {
+    const tabId = await this.getTabId();
+    await this.tabs.navigate(tabId, buildRecommendUrl());
+    const data = await this.call<ContentDataMap['recommendCategories']>({
+      command: 'recommendCategories',
+    });
+    return [
+      ...data.categories.filter((category) => !category.isDefault),
+      ...data.categories.filter((category) => category.isDefault),
+    ];
   }
 
   async getDetail(card: JobCard): Promise<JobDetail> {

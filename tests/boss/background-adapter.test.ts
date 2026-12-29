@@ -43,7 +43,13 @@ describe('BossTabAdapter', () => {
     });
     const adapter = new BossTabAdapter(api);
     const jobs = await adapter.search({ keyword: 'Java 后端', city: '杭州', jobType: '全职' }, 10);
-    expect(jobs).toEqual([card]);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      ...card,
+      source: 'search',
+      sourceKeyword: 'Java 后端',
+      sourceCondition: '杭州 · 全职',
+    });
     expect(navigate).toHaveBeenCalledWith(7, expect.stringContaining('query=Java'));
     expect(navigate.mock.calls[0]?.[1]).toContain('city=101210100');
     expect(send).toHaveBeenCalledWith(7, { command: 'scanList', source: 'search', maxCandidates: 10 });
@@ -55,8 +61,51 @@ describe('BossTabAdapter', () => {
     });
     const adapter = new BossTabAdapter(api);
     await adapter.scanRecommend(5);
-    expect(navigate).toHaveBeenCalledWith(7, 'https://www.zhipin.com/web/geek/job-recommend');
+    expect(navigate).toHaveBeenCalledWith(7, 'https://www.zhipin.com/web/geek/jobs');
     expect(send).toHaveBeenCalledWith(7, { command: 'scanList', source: 'recommend', maxCandidates: 5 });
+  });
+
+  it('reads recommend categories with specific tabs before the default feed', async () => {
+    const { api, navigate, send } = tabsWith({
+      recommendCategories: {
+        ok: true,
+        data: {
+          categories: [
+            { index: 0, label: '推荐', isDefault: true },
+            { index: 1, label: '后端开发(深圳)', isDefault: false },
+            { index: 2, label: 'Java(深圳)', isDefault: false },
+          ],
+        },
+      },
+    });
+    const adapter = new BossTabAdapter(api);
+    await expect(adapter.getRecommendCategories?.()).resolves.toEqual([
+      { index: 1, label: '后端开发(深圳)', isDefault: false },
+      { index: 2, label: 'Java(深圳)', isDefault: false },
+      { index: 0, label: '推荐', isDefault: true },
+    ]);
+    expect(navigate).toHaveBeenCalledWith(7, 'https://www.zhipin.com/web/geek/jobs');
+    expect(send).toHaveBeenCalledWith(7, { command: 'recommendCategories' });
+  });
+
+  it('selects a recommend category and annotates its cards with the category source', async () => {
+    const { api, send } = tabsWith({
+      scanList: { ok: true, data: { jobs: [card], reachedEnd: false, risk: null } },
+    });
+    const adapter = new BossTabAdapter(api);
+    const jobs = await adapter.scanRecommend(5, {
+      category: { index: 1, label: '后端开发(深圳)', isDefault: false },
+    });
+    expect(send).toHaveBeenCalledWith(7, {
+      command: 'scanList',
+      source: 'recommend',
+      maxCandidates: 5,
+      categoryIndex: 1,
+    });
+    expect(jobs[0]).toMatchObject({
+      source: 'recommend',
+      sourceCondition: '后端开发(深圳)',
+    });
   });
 
   it('passes excluded job ids to the list scanner', async () => {

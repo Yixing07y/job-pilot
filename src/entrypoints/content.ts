@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import {
   greetJobInPage,
+  listRecommendCategories,
   openDetailInPage,
   scanCurrentList,
 } from '@/boss/content-actions';
@@ -50,10 +51,15 @@ async function handleRequest(request: ContentRequest): Promise<unknown> {
       const result = await scanCurrentList(document, request.source, {
         maxCandidates: request.maxCandidates,
         excludeJobIds: request.excludeJobIds,
+        categoryIndex: request.categoryIndex,
+        scrollToTop: () => window.scrollTo(0, 0),
         wait,
         scrollToBottom: () => window.scrollTo(0, document.body.scrollHeight),
       });
       return result;
+    }
+    case 'recommendCategories': {
+      return { categories: listRecommendCategories(document) };
     }
     case 'extractDetail': {
       const result = await openDetailInPage(document, request.card, {

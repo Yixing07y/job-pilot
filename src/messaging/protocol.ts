@@ -5,6 +5,7 @@ import type {
   JobCard,
   JobDetail,
   JobSource,
+  RecommendCategory,
   ResumeAiResult,
   RiskSignal,
   RunMode,
@@ -32,7 +33,14 @@ export interface BackgroundEnvelope {
 export type ContentRequest =
   | { command: 'ping' }
   | { command: 'selfCheck' }
-  | { command: 'scanList'; source: JobSource; maxCandidates: number; excludeJobIds?: string[] }
+  | { command: 'recommendCategories' }
+  | {
+      command: 'scanList';
+      source: JobSource;
+      maxCandidates: number;
+      excludeJobIds?: string[];
+      categoryIndex?: number;
+    }
   | { command: 'extractDetail'; card: JobCard }
   | { command: 'greet'; job: JobDetail }
   | { command: 'detectRisk' };
@@ -40,6 +48,7 @@ export type ContentRequest =
 export interface ContentDataMap {
   ping: { ready: true; href: string; title: string };
   selfCheck: AdapterSelfCheck;
+  recommendCategories: { categories: RecommendCategory[] };
   scanList: { jobs: JobCard[]; reachedEnd: boolean; risk: RiskSignal | null };
   extractDetail: { detail: JobDetail | null; reason?: string; risk: RiskSignal | null };
   greet: GreetOutcome;

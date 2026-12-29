@@ -166,6 +166,14 @@ export interface JobCard {
   bossContacted?: boolean;
   url: string;
   source: JobSource;
+  sourceKeyword?: string;
+  sourceCondition?: string;
+}
+
+export interface RecommendCategory {
+  index: number;
+  label: string;
+  isDefault: boolean;
 }
 
 export interface JobDetail extends JobCard {
@@ -284,6 +292,9 @@ export interface ApplicationAttempt {
   errorCode: string | null;
   durationMs: number | null;
   companyTitleKey: string;
+  source?: JobSource;
+  sourceKeyword?: string;
+  sourceCondition?: string;
 }
 
 export interface RunCounters {
@@ -343,6 +354,9 @@ export interface RunItem {
   outcome: 'rejected' | 'queued' | 'manual_followup' | 'applied' | 'unknown' | 'failed' | 'error';
   reason: string;
   createdAt: number;
+  source?: JobSource;
+  sourceKeyword?: string;
+  sourceCondition?: string;
 }
 
 export interface GreetResult {

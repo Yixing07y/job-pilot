@@ -3,6 +3,7 @@ import type {
   GreetOutcome,
   JobCard,
   JobDetail,
+  RecommendCategory,
   RiskSignal,
   SearchQuery,
 } from '@/core/types';
@@ -28,10 +29,15 @@ export interface SearchScanOptions {
   excludeJobIds?: string[];
 }
 
+export interface RecommendScanOptions extends SearchScanOptions {
+  category?: RecommendCategory;
+}
+
 export interface BossAdapter {
   selfCheck(): Promise<AdapterSelfCheck>;
   search(query: SearchQuery, maxCandidates: number, options?: SearchScanOptions): Promise<JobCard[]>;
-  scanRecommend(maxCandidates: number, options?: SearchScanOptions): Promise<JobCard[]>;
+  scanRecommend(maxCandidates: number, options?: RecommendScanOptions): Promise<JobCard[]>;
+  getRecommendCategories?(): Promise<RecommendCategory[]>;
   getDetail(card: JobCard): Promise<JobDetail>;
   getDetailOnJobPage?(card: JobCard): Promise<JobDetail>;
   greet(job: JobDetail): Promise<GreetOutcome>;

@@ -87,7 +87,14 @@ class DeliverySessionImpl implements DeliverySession {
   }
 
   private async recordItem(
-    job: { jobId: string; title: string; company: string },
+    job: {
+      jobId: string;
+      title: string;
+      company: string;
+      source?: RunItem['source'];
+      sourceKeyword?: string;
+      sourceCondition?: string;
+    },
     stage: RunItem['stage'],
     outcome: RunItem['outcome'],
     reason: string,
@@ -98,6 +105,9 @@ class DeliverySessionImpl implements DeliverySession {
       jobId: job.jobId,
       title: job.title,
       company: job.company,
+      ...(job.source ? { source: job.source } : {}),
+      ...(job.sourceKeyword ? { sourceKeyword: job.sourceKeyword } : {}),
+      ...(job.sourceCondition ? { sourceCondition: job.sourceCondition } : {}),
       stage,
       outcome,
       reason,
@@ -246,6 +256,9 @@ class DeliverySessionImpl implements DeliverySession {
         errorCode: error instanceof RiskControlError ? error.code : 'GREET_EXCEPTION',
         durationMs: finishedAt - startedAt,
         companyTitleKey: companyTitleKeyFor(job.company, job.title),
+        source: job.source,
+        sourceKeyword: job.sourceKeyword,
+        sourceCondition: job.sourceCondition,
       };
       await repos.saveAttempt(attempt);
       await repos.updateQueueItemStatus(item.id, 'unknown');
@@ -280,6 +293,9 @@ class DeliverySessionImpl implements DeliverySession {
       errorCode: result.errorCode ?? null,
       durationMs: finishedAt - startedAt,
       companyTitleKey: companyTitleKeyFor(job.company, job.title),
+      source: job.source,
+      sourceKeyword: job.sourceKeyword,
+      sourceCondition: job.sourceCondition,
     };
     await repos.saveAttempt(attempt);
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import type { ApplicationAttempt, JobRecord, RunItem, RunRecord } from '@/core/types';
+import { formatJobSource } from '@/core/job-source';
 import {
   QUEUE_STATUS_LABELS,
   RUN_MODE_LABELS,
@@ -80,6 +81,15 @@ function attemptTitle(jobId: string): string {
 
 function attemptCompany(jobId: string): string {
   return jobs.value[jobId]?.company ?? '未知公司';
+}
+
+function attemptSource(attempt: ApplicationAttempt): string {
+  const job = jobs.value[attempt.jobId];
+  return formatJobSource({
+    source: attempt.source ?? job?.source,
+    sourceKeyword: attempt.sourceKeyword ?? job?.sourceKeyword,
+    sourceCondition: attempt.sourceCondition ?? job?.sourceCondition,
+  });
 }
 
 async function loadItems(): Promise<void> {
@@ -252,6 +262,7 @@ onMounted(() => {
                 <tr>
                   <th>时间</th>
                   <th>岗位</th>
+                  <th>来源</th>
                   <th>阶段</th>
                   <th>结果</th>
                   <th>原因</th>
@@ -264,6 +275,7 @@ onMounted(() => {
                     <strong>{{ item.title }}</strong>
                     <div class="muted">{{ item.company }}</div>
                   </td>
+                  <td>{{ formatJobSource(item) }}</td>
                   <td>{{ STAGE_LABELS[item.stage] ?? item.stage }}</td>
                   <td>
                     <span :class="['pill', outcomeClass(item.outcome)]">
@@ -293,6 +305,7 @@ onMounted(() => {
             <tr>
               <th>时间</th>
               <th>岗位</th>
+              <th>来源</th>
               <th>结果</th>
               <th>证据 / 原因</th>
               <th>耗时</th>
@@ -305,6 +318,7 @@ onMounted(() => {
                 <strong>{{ attemptTitle(attempt.jobId) }}</strong>
                 <div class="muted">{{ attemptCompany(attempt.jobId) }}</div>
               </td>
+              <td>{{ attemptSource(attempt) }}</td>
               <td>
                 <span :class="['pill', attemptClass(attempt.result)]">
                   {{ QUEUE_STATUS_LABELS[attempt.result] ?? attempt.result }}

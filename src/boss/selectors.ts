@@ -30,6 +30,7 @@ export const SELECTORS = {
   detailCompanyTags:
     '.sider-company .company-tag-list li, .sider-company .company-info p, .sider-company .company-info li, .sider-company p, .sider-company li, .job-boss-info .boss-info-attr',
   greetButton: '.op-btn-chat, .btn-startchat, .start-chat-btn',
+  recommendCategoryTab: '.synthesis, .expect-item',
   captchaRisk: '#captcha, .verify-slider, .geetest_panel, .dialog-verify, .risk-dialog',
   loginRisk: '.login-dialog, .sign-in-dialog',
 } as const;

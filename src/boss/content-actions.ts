@@ -1,4 +1,11 @@
-import type { GreetOutcome, JobCard, JobDetail, JobSource, RiskSignal } from '@/core/types';
+import type {
+  GreetOutcome,
+  JobCard,
+  JobDetail,
+  JobSource,
+  RecommendCategory,
+  RiskSignal,
+} from '@/core/types';
 import {
   detectGreetSuccess,
   detectRiskSignal,
@@ -25,6 +32,8 @@ function normalize(text: string): string {
 export interface ScanListOptions {
   maxCandidates: number;
   excludeJobIds?: string[];
+  categoryIndex?: number;
+  scrollToTop?: () => void;
   wait: (ms: number) => Promise<void>;
   scrollToBottom: () => void;
   maxNoNewRounds?: number;
@@ -37,6 +46,48 @@ export interface ScanListResult {
   risk: RiskSignal | null;
 }
 
+function recommendCategoryElements(doc: Document): HTMLElement[] {
+  return Array.from(
+    doc.querySelectorAll<HTMLElement>(SELECTORS.recommendCategoryTab),
+  ).filter((element) => (element.textContent ?? '').replace(/\s+/g, ' ').trim().length > 0);
+}
+
+export function listRecommendCategories(doc: Document): RecommendCategory[] {
+  return recommendCategoryElements(doc).map((element, index) => ({
+    index,
+    label: (element.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    isDefault: element.classList.contains('synthesis'),
+  }));
+}
+
+function jobListSignature(doc: Document): string {
+  return Array.from(doc.querySelectorAll(SELECTORS.jobCard))
+    .map((element) => {
+      const link = element.matches(SELECTORS.cardLink)
+        ? element
+        : element.querySelector(SELECTORS.cardLink);
+      return link?.getAttribute('href') ?? element.textContent?.slice(0, 40) ?? '';
+    })
+    .join('|');
+}
+
+async function selectRecommendCategory(
+  doc: Document,
+  categoryIndex: number,
+  wait: (ms: number) => Promise<void>,
+  timeoutMs = 6000,
+): Promise<void> {
+  const target = recommendCategoryElements(doc)[categoryIndex];
+  if (!target || target.classList.contains('active')) return;
+  const before = jobListSignature(doc);
+  target.click();
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (target.classList.contains('active') && jobListSignature(doc) !== before) return;
+    await wait(200);
+  }
+}
+
 export async function scanCurrentList(
   doc: Document,
   source: JobSource,
@@ -47,6 +98,12 @@ export async function scanCurrentList(
   const excluded = new Set(options.excludeJobIds ?? []);
   const maxNoNewRounds = options.maxNoNewRounds ?? 2;
   let noNewRounds = 0;
+
+  if (source === 'recommend' && options.categoryIndex != null) {
+    options.scrollToTop?.();
+    await selectRecommendCategory(doc, options.categoryIndex, options.wait);
+    options.scrollToTop?.();
+  }
 
   for (let round = 0; round < 200; round += 1) {
     const risk = detectRiskSignal(doc, documentUrl(doc));

@@ -12,6 +12,7 @@ import type {
   JobCard,
   JobDetail,
   JobRecord,
+  RecommendCategory,
   RunControl,
   RunItem,
   RunProgressEvent,
@@ -101,6 +102,9 @@ export class ScreeningService {
         jobId: card.jobId,
         title: card.title,
         company: card.company,
+        ...(card.source ? { source: card.source } : {}),
+        ...(card.sourceKeyword ? { sourceKeyword: card.sourceKeyword } : {}),
+        ...(card.sourceCondition ? { sourceCondition: card.sourceCondition } : {}),
         stage,
         outcome,
         reason,
@@ -236,7 +240,17 @@ export class ScreeningService {
         return true;
       }
 
-      const jobRecord: JobRecord = { ...detail, detail, discoveredAt: now() };
+      const detailWithSource: JobDetail = {
+        ...detail,
+        source: card.source,
+        ...(card.sourceKeyword ? { sourceKeyword: card.sourceKeyword } : {}),
+        ...(card.sourceCondition ? { sourceCondition: card.sourceCondition } : {}),
+      };
+      const jobRecord: JobRecord = {
+        ...detailWithSource,
+        detail: detailWithSource,
+        discoveredAt: now(),
+      };
       await repos.upsertJob(jobRecord);
 
       const detailHrKey = hrKeyFor(detail);
@@ -321,6 +335,48 @@ export class ScreeningService {
       return true;
     };
 
+    let recommendCategoriesLoaded = false;
+    let recommendCategories: Array<RecommendCategory | null> = [];
+    let recommendCategoryCursor = 0;
+    const exhaustedRecommendCategories = new Set<number>();
+    let recommendExhausted = false;
+
+    const loadRecommendCategories = async (): Promise<void> => {
+      if (recommendCategoriesLoaded) return;
+      recommendCategoriesLoaded = true;
+      const categories = adapter.getRecommendCategories
+        ? await adapter.getRecommendCategories()
+        : [];
+      const ordered = [
+        ...categories.filter((category) => !category.isDefault),
+        ...categories.filter((category) => category.isDefault),
+      ];
+      recommendCategories = ordered.length > 0 ? ordered : [null];
+    };
+
+    const takeRecommendBatch = async (limit: number): Promise<JobCard[]> => {
+      await loadRecommendCategories();
+      if (recommendExhausted || recommendCategories.length === 0) return [];
+      const total = recommendCategories.length;
+      for (let attempt = 0; attempt < total; attempt += 1) {
+        const slot = recommendCategoryCursor % total;
+        recommendCategoryCursor = (slot + 1) % total;
+        if (exhaustedRecommendCategories.has(slot)) continue;
+        const category = recommendCategories[slot]!;
+        const exclude = excludeJobIds();
+        const excludeSet = new Set(exclude);
+        const cards = await adapter.scanRecommend(limit, {
+          excludeJobIds: exclude,
+          ...(category ? { category } : {}),
+        });
+        const fresh = cards.filter((card) => !excludeSet.has(card.jobId));
+        if (fresh.length > 0) return fresh;
+        exhaustedRecommendCategories.add(slot);
+      }
+      recommendExhausted = true;
+      return [];
+    };
+
     if (run.source === 'search') {
       const keyword = pickSearchKeyword(criteria.data, this.deps.random ?? Math.random);
       const queries = keyword ? buildSearchQueries(criteria.data, { keyword }) : [];
@@ -354,7 +410,6 @@ export class ScreeningService {
       const exhaustedQueries = new Set<string>();
       const queryKey = (query: SearchQuery): string =>
         `${query.keyword}|${query.city}|${query.jobType ?? ''}`;
-      let recommendExhausted = false;
 
       const processBatch = async (cards: JobCard[]): Promise<void> => {
         for (const card of cards) {
@@ -375,26 +430,18 @@ export class ScreeningService {
             Math.max(0, Math.floor(random() * available.length)),
           );
           const query = available[index]!;
-          const cards = await adapter.search(query, limit, {
-            excludeJobIds: excludeJobIds(),
-          });
-          if (cards.length > 0) {
+          const exclude = excludeJobIds();
+          const excludeSet = new Set(exclude);
+          const cards = await adapter.search(query, limit, { excludeJobIds: exclude });
+          const fresh = cards.filter((card) => !excludeSet.has(card.jobId));
+          if (fresh.length > 0) {
             const queryIndex = searchQueries.indexOf(query);
             run.checkpoint = { queryIndex, keywordIndex: queryIndex };
-            return cards;
+            return fresh;
           }
           exhaustedQueries.add(queryKey(query));
         }
         return [];
-      };
-
-      const takeRecommendBatch = async (limit: number): Promise<JobCard[]> => {
-        if (recommendExhausted) return [];
-        const cards = await adapter.scanRecommend(limit, {
-          excludeJobIds: excludeJobIds(),
-        });
-        if (cards.length === 0) recommendExhausted = true;
-        return cards;
       };
 
       while (!control.stopped && run.status === 'running' && candidatesEntered < cap) {
@@ -421,12 +468,19 @@ export class ScreeningService {
       candidatesEntered < cap &&
       run.source === 'recommend'
     ) {
-      const cards = await adapter.scanRecommend(Math.max(1, cap - candidatesEntered), {
-        excludeJobIds: excludeJobIds(),
-      });
-      for (const card of cards) {
-        if (!(await processCard(card))) break;
-        if (control.stopped || run.status !== 'running' || candidatesEntered >= cap) break;
+      const batchSize = Math.max(
+        1,
+        Math.floor(settings.safety.sourceBatchSize || DEFAULT_SETTINGS.safety.sourceBatchSize),
+      );
+      while (!control.stopped && run.status === 'running' && candidatesEntered < cap) {
+        const limit = Math.max(1, Math.min(batchSize, cap - candidatesEntered));
+        const cards = await takeRecommendBatch(limit);
+        if (cards.length === 0) break;
+        for (const card of cards) {
+          if (!(await processCard(card))) break;
+          if (control.stopped || run.status !== 'running' || candidatesEntered >= cap) break;
+        }
+        await persist();
       }
     }
 

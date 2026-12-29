@@ -2,7 +2,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { greetJobInPage, openDetailInPage, scanCurrentList } from '@/boss/content-actions';
+import {
+  greetJobInPage,
+  listRecommendCategories,
+  openDetailInPage,
+  scanCurrentList,
+} from '@/boss/content-actions';
 import type { JobCard, JobDetail } from '@/core/types';
 
 function fixture(name: string): Document {
@@ -88,6 +93,42 @@ describe('content actions', () => {
     });
     expect(result.risk?.code).toBe('captcha');
     expect(result.jobs).toEqual([]);
+  });
+
+  it('lists recommend category tabs with the default tab and specific categories', () => {
+    const doc = fixture('recommend-categories.html');
+    expect(listRecommendCategories(doc)).toEqual([
+      { index: 0, label: '推荐', isDefault: true },
+      { index: 1, label: '后端开发(深圳)', isDefault: false },
+      { index: 2, label: 'Java(深圳)', isDefault: false },
+    ]);
+  });
+
+  it('clicks the selected recommend category and scans its refreshed cards', async () => {
+    const doc = fixture('recommend-categories.html');
+    const tabs = Array.from(doc.querySelectorAll<HTMLElement>('.synthesis, .expect-item'));
+    tabs[1]?.addEventListener('click', () => {
+      tabs.forEach((tab) => tab.classList.remove('active'));
+      tabs[1]?.classList.add('active');
+      const list = doc.querySelector('.job-list-box');
+      if (list) {
+        list.innerHTML = `
+          <li class="job-card-box">
+            <a href="/job_detail/rec-backend-1.html" class="job-name">后端分类岗位一</a>
+            <div class="job-info"><ul class="tag-list"><li>1-3年</li><li>本科</li><li>全职</li></ul></div>
+            <div class="job-area">深圳·南山区</div>
+            <div class="company-name">丙公司</div>
+          </li>`;
+      }
+    });
+    const result = await scanCurrentList(doc, 'recommend', {
+      maxCandidates: 5,
+      categoryIndex: 1,
+      wait: async () => undefined,
+      scrollToBottom: () => undefined,
+    });
+    expect(result.jobs.map((job) => job.jobId)).toEqual(['rec-backend-1']);
+    expect(tabs[1]?.classList.contains('active')).toBe(true);
   });
 
   it('returns already-open matching detail without clicking', async () => {

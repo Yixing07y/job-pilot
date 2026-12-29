@@ -69,8 +69,19 @@ function urlsMatch(currentHref: string, expectedUrl: string): boolean {
     if (current.origin !== expected.origin || current.pathname !== expected.pathname) {
       return false;
     }
-    for (const [key, value] of new URLSearchParams(expected.search)) {
-      if (new URLSearchParams(current.search).get(key) !== value) return false;
+    const currentParams = new URLSearchParams(current.search);
+    const expectedParams = new URLSearchParams(expected.search);
+    if (expectedParams.size === 0) {
+      if (
+        expected.pathname === '/web/geek/jobs' ||
+        expected.pathname === '/web/geek/job-recommend'
+      ) {
+        return currentParams.size === 0;
+      }
+      return true;
+    }
+    for (const [key, value] of expectedParams) {
+      if (currentParams.get(key) !== value) return false;
     }
     return true;
   } catch {

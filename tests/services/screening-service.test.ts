@@ -639,6 +639,120 @@ describe('ScreeningService', () => {
     expect(run.counters.queued).toBe(4);
   });
 
+  it('rotates recommend categories with specific tabs before the default feed', async () => {
+    const { repos, ability, criteria } = await setupRepos();
+    const categories = [
+      { index: 0, label: '推荐', isDefault: true },
+      { index: 1, label: '后端开发(深圳)', isDefault: false },
+      { index: 2, label: 'Java(深圳)', isDefault: false },
+    ];
+    const categoryCalls: string[] = [];
+    const pool = Array.from({ length: 6 }, (_, index) =>
+      makeCard(`cat-${index + 1}`, {
+        company: `分类公司${index + 1}`,
+        hrId: `hr-cat-${index + 1}`,
+      }),
+    );
+    const byCategory = new Map<string, JobCard[]>([
+      [
+        '后端开发(深圳)',
+        pool.slice(0, 2).map((card) => ({
+          ...card,
+          source: 'recommend' as const,
+          sourceCondition: '后端开发(深圳)',
+        })),
+      ],
+      [
+        'Java(深圳)',
+        pool.slice(2, 4).map((card) => ({
+          ...card,
+          source: 'recommend' as const,
+          sourceCondition: 'Java(深圳)',
+        })),
+      ],
+      [
+        '推荐',
+        pool.slice(4, 6).map((card) => ({
+          ...card,
+          source: 'recommend' as const,
+        })),
+      ],
+    ]);
+    const details = Object.fromEntries(pool.map((card) => [card.jobId, makeDetail(card)]));
+    const adapter: BossAdapter = {
+      selfCheck: async () => ({ ok: true, issues: [], url: 'https://www.zhipin.com/' }),
+      search: async () => [],
+      scanRecommend: async (maxCandidates, options) => {
+        const label = options?.category?.label ?? 'none';
+        categoryCalls.push(label);
+        const list = byCategory.get(label) ?? [];
+        return list.splice(0, maxCandidates);
+      },
+      getRecommendCategories: async () => categories,
+      getDetail: async (card) => details[card.jobId]!,
+      getDetailOnJobPage: async (card) => details[card.jobId]!,
+      greet: async () => ({ result: { status: 'applied', evidence: 'ok' }, risk: null }),
+      detectRisk: async () => null,
+    };
+    const { ai } = makeAi(Array.from({ length: 6 }, () => passEval()));
+    const run = { ...makeRun(ability, criteria), id: 'run-recommend-categories', source: 'recommend' as const };
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      safety: {
+        ...DEFAULT_SETTINGS.safety,
+        candidateCapPerRun: 6,
+        sourceBatchSize: 2,
+      },
+    };
+    const service = new ScreeningService({
+      adapter,
+      evaluation: new EvaluationService({ ai, store: repos, now: () => now }),
+      repos,
+      now: () => now,
+      sleep: async () => undefined,
+    });
+
+    await service.run(run, ability, criteria, settings);
+
+    expect(categoryCalls).toEqual(['后端开发(深圳)', 'Java(深圳)', '推荐']);
+    expect(run.counters.queued).toBe(6);
+    expect((await repos.getJob('cat-1'))?.sourceCondition).toBe('后端开发(深圳)');
+    expect(
+      (await repos.listRunItems(run.id)).find((item) => item.jobId === 'cat-1'),
+    ).toMatchObject({
+      source: 'recommend',
+      sourceCondition: '后端开发(深圳)',
+    });
+  });
+
+  it('stores search keyword and condition snapshot on run items and job records', async () => {
+    const { repos, ability, criteria } = await setupRepos();
+    const card = makeCard('job-with-source', {
+      source: 'search',
+      sourceKeyword: 'Java开发',
+      sourceCondition: '杭州 · 全职',
+    });
+    const adapter = new FakeAdapter([card], { 'job-with-source': makeDetail(card) });
+    const { ai } = makeAi([passEval()]);
+    const run = makeRun(ability, criteria);
+    const service = new ScreeningService({
+      adapter,
+      evaluation: new EvaluationService({ ai, store: repos, now: () => now }),
+      repos,
+      now: () => now,
+      sleep: async () => undefined,
+    });
+
+    await service.run(run, ability, criteria, DEFAULT_SETTINGS);
+
+    expect((await repos.getJob('job-with-source'))?.sourceKeyword).toBe('Java开发');
+    expect((await repos.listRunItems(run.id))[0]).toMatchObject({
+      source: 'search',
+      sourceKeyword: 'Java开发',
+      sourceCondition: '杭州 · 全职',
+    });
+  });
+
   it('rejects a job when the detail panel shows it is already contacted and records the HR', async () => {
     const { repos, ability, criteria } = await setupRepos();
     const card = makeCard('job-detail-contacted', {

@@ -4,6 +4,7 @@ import { browser } from 'wxt/browser';
 import { BOSS_DAILY_LIMIT, DEFAULT_PROFILE_ID } from '@/core/constants';
 import type { RunItem } from '@/core/types';
 import type { RunStatusView } from '@/messaging/protocol';
+import { formatJobSource } from '@/core/job-source';
 import { backgroundApi } from '@/ui/background-client';
 import {
   applyConfirmationText,
@@ -290,6 +291,9 @@ onUnmounted(() => {
             <div class="recent-op-title">{{ item.title }}</div>
             <div class="muted">
               {{ item.company }}
+              <template v-if="item.source">
+                · <span :title="formatJobSource(item)">{{ shortText(formatJobSource(item), 42) }}</span>
+              </template>
               <template v-if="item.reason"> · {{ shortText(item.reason, 46) }}</template>
             </div>
           </div>

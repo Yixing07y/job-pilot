@@ -26,7 +26,7 @@ describe('BOSS search URLs', () => {
   });
 
   it('builds the recommend page url', () => {
-    expect(buildRecommendUrl()).toBe('https://www.zhipin.com/web/geek/job-recommend');
+    expect(buildRecommendUrl()).toBe('https://www.zhipin.com/web/geek/jobs');
   });
 
   it('encodes BOSS native filters into query parameters', () => {

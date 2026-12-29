@@ -8,6 +8,6 @@ describe('constants', () => {
 
   it('exposes the default profile id and recommend page', () => {
     expect(DEFAULT_PROFILE_ID).toBe('default');
-    expect(RECOMMEND_PAGE).toBe('https://www.zhipin.com/web/geek/job-recommend');
+    expect(RECOMMEND_PAGE).toBe('https://www.zhipin.com/web/geek/jobs');
   });
 });

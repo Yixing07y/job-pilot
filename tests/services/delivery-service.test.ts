@@ -223,6 +223,50 @@ describe('DeliveryService', () => {
     });
   });
 
+  it('stores job source snapshot on delivery attempts and delivery run items', async () => {
+    const { repos, ability, criteria } = await setupRepos();
+    const { detail } = await seedQueuedJob(repos, ability, criteria, 'job-source');
+    await repos.upsertJob({
+      ...detail,
+      detail: { ...detail, sourceKeyword: 'Java开发', sourceCondition: '杭州 · 全职' },
+      sourceKeyword: 'Java开发',
+      sourceCondition: '杭州 · 全职',
+      discoveredAt: now,
+    });
+    const greet = vi.fn(async () => ({
+      result: { status: 'applied' as const, evidence: '按钮状态：继续沟通' },
+      risk: null,
+    }));
+    const run = makeRun(ability, criteria);
+    const service = new DeliveryService({
+      adapter: { greet },
+      repos,
+      evaluation: unusedEvaluator,
+      now: () => now,
+      sleep: vi.fn(async () => undefined),
+      random: () => 0.5,
+    });
+
+    await service.deliverQueue(run, ability, criteria, DEFAULT_SETTINGS);
+
+    expect((await repos.listAttempts())[0]).toMatchObject({
+      jobId: 'job-source',
+      source: 'search',
+      sourceKeyword: 'Java开发',
+      sourceCondition: '杭州 · 全职',
+    });
+    expect(await repos.listRunItems(run.id)).toMatchObject([
+      {
+        jobId: 'job-source',
+        stage: 'delivery',
+        outcome: 'applied',
+        source: 'search',
+        sourceKeyword: 'Java开发',
+        sourceCondition: '杭州 · 全职',
+      },
+    ]);
+  });
+
   it('marks unknown and pauses the run when a risk signal is returned', async () => {
     const { repos, ability, criteria } = await setupRepos();
     await seedQueuedJob(repos, ability, criteria, 'job-2');

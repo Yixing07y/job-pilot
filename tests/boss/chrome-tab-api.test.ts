@@ -104,4 +104,25 @@ describe('createChromeTabApi', () => {
     expect(tabs.update).not.toHaveBeenCalledWith(1, expect.objectContaining({ url: expect.anything() }));
     expect(tabs.sendMessage).not.toHaveBeenCalled();
   });
+
+  it('navigates from a search URL to the canonical recommend URL without query params', async () => {
+    const tabs = fakeTabs({
+      get: vi.fn(async () => ({
+        url: 'https://www.zhipin.com/web/geek/jobs?query=Java&city=101210100',
+      })),
+      sendMessage: vi.fn(async () => ({
+        ok: true,
+        data: { ready: true, href: 'https://www.zhipin.com/web/geek/jobs' },
+      })),
+    });
+    const api = createChromeTabApi(tabs, {
+      initialPingTimeoutMs: 0,
+      contentScriptTimeoutMs: 50,
+    });
+    await api.navigate(1, 'https://www.zhipin.com/web/geek/jobs');
+    expect(tabs.update).toHaveBeenCalledWith(1, {
+      url: 'https://www.zhipin.com/web/geek/jobs',
+      active: true,
+    });
+  });
 });

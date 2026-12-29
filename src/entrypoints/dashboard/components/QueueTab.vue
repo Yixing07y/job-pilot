@@ -8,6 +8,7 @@ import type {
   QueueItem,
   QueueStatus,
 } from '@/core/types';
+import { formatJobSource } from '@/core/job-source';
 import { backgroundApi } from '@/ui/background-client';
 import type { RunStatusView } from '@/messaging/protocol';
 import {
@@ -353,6 +354,7 @@ onUnmounted(() => {
             </span>
             <span v-if="row.evaluation?.ai">置信度 {{ row.evaluation.ai.confidence }}</span>
             <span v-if="row.evaluation?.ai">方向 {{ row.evaluation.ai.direction }}</span>
+            <span v-if="row.job">来源：{{ formatJobSource(row.job) }}</span>
             <span>加入时间 {{ formatDateTime(row.item.createdAt) }}</span>
             <span>更新于 {{ formatDateTime(row.item.updatedAt) }}</span>
           </div>
@@ -408,6 +410,7 @@ onUnmounted(() => {
             </span>
           </div>
           <div class="item-meta">
+            <span v-if="row.job">来源：{{ formatJobSource(row.job) }}</span>
             <span>创建时间 {{ formatDateTime(row.item.createdAt) }}</span>
             <span v-if="row.item.updatedAt">更新于 {{ formatDateTime(row.item.updatedAt) }}</span>
           </div>
@@ -440,7 +443,9 @@ onUnmounted(() => {
           <div class="item-head">
             <div class="flex-1">
               <div class="item-title">{{ row.job?.title ?? row.evaluation.jobId }}</div>
-              <div class="item-sub">{{ row.job?.company ?? '未知公司' }}</div>
+              <div class="item-sub">
+                {{ row.job?.company ?? '未知公司' }} · {{ formatJobSource(row.job ?? {}) }}
+              </div>
             </div>
             <span class="pill pill-bad">评估失败</span>
           </div>
