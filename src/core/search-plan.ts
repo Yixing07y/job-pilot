@@ -1,6 +1,6 @@
 import { normalizeJobType } from './job-types';
 import { normalizeExpLabel } from './normalize';
-import type { CriteriaData, SearchQuery } from './types';
+import type { CriteriaData, RecommendQuery, SearchQuery } from './types';
 
 function unique(values: string[]): string[] {
   return [...new Set(values.map((value) => value.trim()).filter(Boolean))];
@@ -59,6 +59,36 @@ export function buildSearchQueries(
         seen.add(key);
         queries.push({ keyword, city, jobType, ...nativeFilters });
       }
+    }
+  }
+  return queries;
+}
+
+export function buildRecommendQueries(criteria: CriteriaData): RecommendQuery[] {
+  const cities = criteria.cities.length > 0 ? unique(criteria.cities) : [''];
+  const jobTypes =
+    criteria.jobTypes.length > 0
+      ? unique(criteria.jobTypes.map(normalizeJobType))
+      : [null];
+  const nativeFilters: Partial<RecommendQuery> = {};
+  const experienceLabels = unique(
+    criteria.experience.acceptedLabels.map((label) => normalizeExpLabel(label)),
+  );
+  if (experienceLabels.length > 0) nativeFilters.experienceLabels = experienceLabels;
+  const companySizes = unique(criteria.companySizes ?? []);
+  const industries = unique(criteria.industries ?? []);
+  const salaryRange = criteria.salaryRange ?? null;
+  if (companySizes.length > 0) nativeFilters.companySizes = companySizes;
+  if (industries.length > 0) nativeFilters.industries = industries;
+  if (salaryRange) nativeFilters.salaryRange = salaryRange;
+  const queries: RecommendQuery[] = [];
+  const seen = new Set<string>();
+  for (const city of cities) {
+    for (const jobType of jobTypes) {
+      const key = `${city}|${jobType ?? ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      queries.push({ city, jobType, ...nativeFilters });
     }
   }
   return queries;

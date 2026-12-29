@@ -4,6 +4,7 @@ import type {
   JobCard,
   JobDetail,
   RecommendCategory,
+  RecommendQuery,
   RiskSignal,
   SearchQuery,
 } from '@/core/types';
@@ -31,6 +32,7 @@ export interface SearchScanOptions {
 
 export interface RecommendScanOptions extends SearchScanOptions {
   category?: RecommendCategory;
+  query?: RecommendQuery;
 }
 
 export interface BossAdapter {

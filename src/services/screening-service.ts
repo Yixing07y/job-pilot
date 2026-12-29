@@ -4,7 +4,11 @@ import { addCompanyTitleContact, checkDedupe, type DedupeContext } from '@/core/
 import { coarseRejectReason } from '@/core/coarse-filter';
 import { hashText } from '@/core/hash';
 import { companyTitleKeyFor, hrKeyFor } from '@/core/normalize';
-import { buildSearchQueries, pickSearchKeyword } from '@/core/search-plan';
+import {
+  buildRecommendQueries,
+  buildSearchQueries,
+  pickSearchKeyword,
+} from '@/core/search-plan';
 import type {
   AbilityProfileRecord,
   AppSettings,
@@ -340,6 +344,9 @@ export class ScreeningService {
     let recommendCategoryCursor = 0;
     const exhaustedRecommendCategories = new Set<number>();
     let recommendExhausted = false;
+    const recommendQueries = buildRecommendQueries(criteria.data);
+    let recommendQueryCursor = 0;
+    const exhaustedRecommendQueries = new Set<number>();
 
     const loadRecommendCategories = async (): Promise<void> => {
       if (recommendCategoriesLoaded) return;
@@ -355,6 +362,19 @@ export class ScreeningService {
     };
 
     const takeRecommendBatch = async (limit: number): Promise<JobCard[]> => {
+      while (exhaustedRecommendQueries.size < recommendQueries.length) {
+        const total = recommendQueries.length;
+        const slot = recommendQueryCursor % total;
+        recommendQueryCursor = (slot + 1) % total;
+        if (exhaustedRecommendQueries.has(slot)) continue;
+        const query = recommendQueries[slot]!;
+        const exclude = excludeJobIds();
+        const excludeSet = new Set(exclude);
+        const cards = await adapter.scanRecommend(limit, { excludeJobIds: exclude, query });
+        const fresh = cards.filter((card) => !excludeSet.has(card.jobId));
+        if (fresh.length > 0) return fresh;
+        exhaustedRecommendQueries.add(slot);
+      }
       await loadRecommendCategories();
       if (recommendExhausted || recommendCategories.length === 0) return [];
       const total = recommendCategories.length;

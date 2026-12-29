@@ -714,7 +714,7 @@ describe('ScreeningService', () => {
 
     await service.run(run, ability, criteria, settings);
 
-    expect(categoryCalls).toEqual(['后端开发(深圳)', 'Java(深圳)', '推荐']);
+    expect(categoryCalls).toEqual(['none', '后端开发(深圳)', 'Java(深圳)', '推荐']);
     expect(run.counters.queued).toBe(6);
     expect((await repos.getJob('cat-1'))?.sourceCondition).toBe('后端开发(深圳)');
     expect(
@@ -723,6 +723,88 @@ describe('ScreeningService', () => {
       source: 'recommend',
       sourceCondition: '后端开发(深圳)',
     });
+  });
+
+  it('rotates natively filtered recommend queries instead of only the default recommend feed', async () => {
+    const { repos, ability } = await setupRepos();
+    const criteria = await repos.saveCriteria(
+      DEFAULT_PROFILE_ID,
+      {
+        ...EMPTY_CRITERIA,
+        directions: { primary: ['后端开发'], acceptable: [], excluded: [] },
+        cities: ['杭州', '上海'],
+        jobTypes: ['全职', '实习'],
+        searchKeywords: ['Java开发'],
+        companySizes: ['100-499人'],
+        industries: ['互联网'],
+        salaryRange: '10-20K',
+      },
+      true,
+    );
+    const cards = ['n1', 'n2', 'n3', 'n4'].map((id) =>
+      makeCard(id, {
+        company: `${id}公司`,
+        hrId: `hr-${id}`,
+        companySize: '100-499人',
+        industry: '互联网',
+      }),
+    );
+    const details = Object.fromEntries(cards.map((card) => [card.jobId, makeDetail(card)]));
+    const queries: Array<{ city: string; jobType: string | null; salaryRange?: string; maxCandidates: number }> = [];
+    let cursor = 0;
+    const adapter: BossAdapter = {
+      selfCheck: async () => ({ ok: true, issues: [], url: 'https://www.zhipin.com/' }),
+      search: async () => [],
+      scanRecommend: async (maxCandidates, options) => {
+        const query = options?.query;
+        if (!query) return [];
+        queries.push({
+          city: query.city,
+          jobType: query.jobType,
+          salaryRange: query.salaryRange,
+          maxCandidates,
+        });
+        return cards.slice(cursor, (cursor += maxCandidates));
+      },
+      getRecommendCategories: async () => [
+        { index: 0, label: '推荐', isDefault: true },
+      ],
+      getDetail: async (card) => details[card.jobId]!,
+      getDetailOnJobPage: async (card) => details[card.jobId]!,
+      greet: async () => ({ result: { status: 'applied', evidence: 'ok' }, risk: null }),
+      detectRisk: async () => null,
+    };
+    const { ai } = makeAi(Array.from({ length: 4 }, () => passEval()));
+    const run = {
+      ...makeRun(ability, criteria),
+      id: 'run-native-recommend',
+      source: 'recommend' as const,
+    };
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      safety: {
+        ...DEFAULT_SETTINGS.safety,
+        candidateCapPerRun: 4,
+        sourceBatchSize: 1,
+      },
+    };
+    const service = new ScreeningService({
+      adapter,
+      evaluation: new EvaluationService({ ai, store: repos, now: () => now }),
+      repos,
+      now: () => now,
+      sleep: async () => undefined,
+    });
+
+    await service.run(run, ability, criteria, settings);
+
+    expect(queries).toEqual([
+      { city: '杭州', jobType: '全职', salaryRange: '10-20K', maxCandidates: 1 },
+      { city: '杭州', jobType: '实习', salaryRange: '10-20K', maxCandidates: 1 },
+      { city: '上海', jobType: '全职', salaryRange: '10-20K', maxCandidates: 1 },
+      { city: '上海', jobType: '实习', salaryRange: '10-20K', maxCandidates: 1 },
+    ]);
+    expect(run.counters.queued).toBe(4);
   });
 
   it('stores search keyword and condition snapshot on run items and job records', async () => {

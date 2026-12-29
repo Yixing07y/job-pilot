@@ -108,6 +108,37 @@ describe('BossTabAdapter', () => {
     });
   });
 
+  it('navigates to a natively filtered recommend URL when a recommend query is provided', async () => {
+    const { api, navigate, send } = tabsWith({
+      scanList: { ok: true, data: { jobs: [card], reachedEnd: false, risk: null } },
+    });
+    const adapter = new BossTabAdapter(api);
+    const jobs = await adapter.scanRecommend(5, {
+      query: {
+        city: '杭州',
+        jobType: '全职',
+        experienceLabels: ['应届', '1-3年'],
+        salaryRange: '10-20K',
+        companySizes: ['100-499人'],
+        industries: ['互联网'],
+      },
+    });
+    const target = new URL(navigate.mock.calls[0]?.[1] as string);
+    expect(target.searchParams.get('query')).toBeNull();
+    expect(target.searchParams.get('city')).toBe('101210100');
+    expect(target.searchParams.get('jobType')).toBe('1901');
+    expect(target.searchParams.get('experience')).toBe('102,104');
+    expect(target.searchParams.get('salary')).toBe('405');
+    expect(target.searchParams.get('scale')).toBe('303');
+    expect(target.searchParams.get('industry')).toBe('100020');
+    expect(send).toHaveBeenCalledWith(7, {
+      command: 'scanList',
+      source: 'recommend',
+      maxCandidates: 5,
+    });
+    expect(jobs[0]).toMatchObject({ source: 'recommend' });
+  });
+
   it('passes excluded job ids to the list scanner', async () => {
     const { api, send } = tabsWith({
       scanList: { ok: true, data: { jobs: [card], reachedEnd: false, risk: null } },

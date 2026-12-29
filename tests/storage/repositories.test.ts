@@ -341,6 +341,36 @@ describe('Repositories', () => {
     expect(await repos.getProfile(DEFAULT_PROFILE_ID)).toBeNull();
   });
 
+  it('lists run items newest first', async () => {
+    const { repos } = await setup();
+    await repos.saveRunItem({
+      id: 'run-1:old',
+      runId: 'run-1',
+      jobId: 'old',
+      title: '旧岗位',
+      company: '甲公司',
+      stage: 'coarse',
+      outcome: 'rejected',
+      reason: '旧',
+      createdAt: 100,
+    });
+    await repos.saveRunItem({
+      id: 'run-1:new',
+      runId: 'run-1',
+      jobId: 'new',
+      title: '新岗位',
+      company: '乙公司',
+      stage: 'queue',
+      outcome: 'queued',
+      reason: '新',
+      createdAt: 200,
+    });
+    expect((await repos.listRunItems('run-1')).map((item) => item.jobId)).toEqual([
+      'new',
+      'old',
+    ]);
+  });
+
   it('stores activity logs newest first, caps history and clears them', async () => {
     const { repos } = await setup();
     for (let index = 0; index < 505; index += 1) {

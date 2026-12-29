@@ -72,7 +72,7 @@ export class BossTabAdapter implements BossAdapter {
 
   async scanRecommend(maxCandidates: number, options?: RecommendScanOptions): Promise<JobCard[]> {
     const tabId = await this.getTabId();
-    await this.tabs.navigate(tabId, buildRecommendUrl());
+    await this.tabs.navigate(tabId, buildRecommendUrl(options?.query));
     const request = {
       command: 'scanList' as const,
       source: 'recommend' as const,

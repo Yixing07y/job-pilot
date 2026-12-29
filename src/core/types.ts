@@ -417,3 +417,5 @@ export interface SearchQuery {
   industries?: string[];
   salaryRange?: string;
 }
+
+export type RecommendQuery = Omit<SearchQuery, 'keyword'>;

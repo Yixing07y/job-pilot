@@ -468,7 +468,7 @@ export class Repositories {
 
   async listRunItems(runId: string): Promise<RunItem[]> {
     const rows = await this.db.getAllFromIndex('run_items', 'by-run', runId);
-    return rows.sort((a, b) => a.createdAt - b.createdAt);
+    return rows.sort((a, b) => b.createdAt - a.createdAt);
   }
 
   async clearAll(): Promise<void> {

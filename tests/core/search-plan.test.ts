@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_CRITERIA } from '@/core/defaults';
-import { buildSearchQueries, pickSearchKeyword } from '@/core/search-plan';
+import {
+  buildRecommendQueries,
+  buildSearchQueries,
+  pickSearchKeyword,
+} from '@/core/search-plan';
 import type { CriteriaData } from '@/core/types';
 
 describe('buildSearchQueries', () => {
@@ -112,6 +116,53 @@ describe('buildSearchQueries', () => {
       '杭州|实习',
       '上海|全职',
       '上海|实习',
+    ]);
+  });
+
+  it('builds native recommend filter queries from criteria without search keywords', () => {
+    const criteria: CriteriaData = {
+      ...EMPTY_CRITERIA,
+      searchKeywords: ['Java开发'],
+      cities: ['杭州', '上海'],
+      jobTypes: ['校招', '实习'],
+      companySizes: ['100-499人'],
+      financingStages: ['A轮'],
+      industries: ['互联网'],
+      salaryRange: '10-20K',
+    };
+    expect(buildRecommendQueries(criteria)).toEqual([
+      {
+        city: '杭州',
+        jobType: '全职',
+        experienceLabels: ['应届', '在校', '经验不限', '1年以内', '1-3年'],
+        companySizes: ['100-499人'],
+        industries: ['互联网'],
+        salaryRange: '10-20K',
+      },
+      {
+        city: '杭州',
+        jobType: '实习',
+        experienceLabels: ['应届', '在校', '经验不限', '1年以内', '1-3年'],
+        companySizes: ['100-499人'],
+        industries: ['互联网'],
+        salaryRange: '10-20K',
+      },
+      {
+        city: '上海',
+        jobType: '全职',
+        experienceLabels: ['应届', '在校', '经验不限', '1年以内', '1-3年'],
+        companySizes: ['100-499人'],
+        industries: ['互联网'],
+        salaryRange: '10-20K',
+      },
+      {
+        city: '上海',
+        jobType: '实习',
+        experienceLabels: ['应届', '在校', '经验不限', '1年以内', '1-3年'],
+        companySizes: ['100-499人'],
+        industries: ['互联网'],
+        salaryRange: '10-20K',
+      },
     ]);
   });
 });

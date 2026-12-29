@@ -29,6 +29,27 @@ describe('BOSS search URLs', () => {
     expect(buildRecommendUrl()).toBe('https://www.zhipin.com/web/geek/jobs');
   });
 
+  it('encodes native recommend filters without a search keyword', () => {
+    const url = new URL(
+      buildRecommendUrl({
+        city: '杭州',
+        jobType: '全职',
+        experienceLabels: ['应届', '在校', '1-3年'],
+        salaryRange: '10-20K',
+        companySizes: ['100-499人'],
+        industries: ['互联网'],
+      }),
+    );
+    expect(url.origin + url.pathname).toBe('https://www.zhipin.com/web/geek/jobs');
+    expect(url.searchParams.get('query')).toBeNull();
+    expect(url.searchParams.get('city')).toBe('101210100');
+    expect(url.searchParams.get('jobType')).toBe('1901');
+    expect(url.searchParams.get('experience')).toBe('102,108,104');
+    expect(url.searchParams.get('salary')).toBe('405');
+    expect(url.searchParams.get('scale')).toBe('303');
+    expect(url.searchParams.get('industry')).toBe('100020');
+  });
+
   it('encodes BOSS native filters into query parameters', () => {
     const url = new URL(
       buildSearchUrl({
