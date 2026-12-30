@@ -1,4 +1,4 @@
-import type { DedupeSettings, SafetySettings } from '@/core/types';
+import type { CleanupSettings, DedupeSettings, SafetySettings } from '@/core/types';
 import { BOSS_DAILY_LIMIT } from '@/core/constants';
 import type { SettingsView } from '@/messaging/protocol';
 
@@ -18,6 +18,9 @@ export interface SettingsForm {
   aiConcurrency: string;
   sourceBatchSize: string;
   companyTitleWindowDays: string;
+  autoCleanupEnabled: boolean;
+  cleanupRetentionDays: string;
+  cleanupIntervalDays: string;
 }
 
 export function emptySettingsForm(): SettingsForm {
@@ -37,6 +40,9 @@ export function emptySettingsForm(): SettingsForm {
     aiConcurrency: '2',
     sourceBatchSize: '5',
     companyTitleWindowDays: '90',
+    autoCleanupEnabled: true,
+    cleanupRetentionDays: '7',
+    cleanupIntervalDays: '7',
   };
 }
 
@@ -57,6 +63,9 @@ export function settingsToForm(view: SettingsView): SettingsForm {
     aiConcurrency: String(view.safety.aiConcurrency),
     sourceBatchSize: String(view.safety.sourceBatchSize),
     companyTitleWindowDays: String(view.dedupe.companyTitleWindowDays),
+    autoCleanupEnabled: view.cleanup.autoCleanupEnabled,
+    cleanupRetentionDays: String(view.cleanup.retentionDays),
+    cleanupIntervalDays: String(view.cleanup.intervalDays),
   };
 }
 
@@ -82,6 +91,7 @@ export function formToSavePayload(form: SettingsForm): {
   ai: { baseUrl: string; model: string; timeoutMs: number; apiKey?: string };
   safety: SafetySettings;
   dedupe: DedupeSettings;
+  cleanup: CleanupSettings;
 } {
   const timeoutMs = parseInteger(form.timeoutMs, '请求超时（ms）', 1000);
   const dailyCap = parseInteger(form.dailyCap, '每日上限', 0, BOSS_DAILY_LIMIT);
@@ -97,6 +107,16 @@ export function formToSavePayload(form: SettingsForm): {
   const aiConcurrency = parseInteger(form.aiConcurrency, 'AI 并发数', 1, 8);
   const sourceBatchSize = parseInteger(form.sourceBatchSize, '两源交替批量', 1);
   const companyTitleWindowDays = parseInteger(form.companyTitleWindowDays, '同公司同岗位窗口');
+  const cleanupRetentionDays = parseInteger(
+    form.cleanupRetentionDays,
+    '自动清理保留天数',
+    1,
+  );
+  const cleanupIntervalDays = parseInteger(
+    form.cleanupIntervalDays,
+    '自动清理间隔（天）',
+    1,
+  );
 
   const apiKey = form.apiKey.trim();
   const ai: { baseUrl: string; model: string; timeoutMs: number; apiKey?: string } = {
@@ -121,5 +141,10 @@ export function formToSavePayload(form: SettingsForm): {
       sourceBatchSize,
     },
     dedupe: { companyTitleWindowDays },
+    cleanup: {
+      autoCleanupEnabled: form.autoCleanupEnabled,
+      retentionDays: cleanupRetentionDays,
+      intervalDays: cleanupIntervalDays,
+    },
   };
 }

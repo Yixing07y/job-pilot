@@ -32,6 +32,21 @@ describe('schemas', () => {
     expect(parsed.ai.baseUrl).toBe('https://api.example.com/v1');
   });
 
+  it('fills cleanup defaults for legacy stored settings and validates cleanup numbers', () => {
+    const legacy = { ...DEFAULT_SETTINGS } as Record<string, unknown>;
+    delete legacy.cleanup;
+    expect(parseSettings(legacy).cleanup).toEqual({
+      autoCleanupEnabled: true,
+      retentionDays: 7,
+      intervalDays: 7,
+    });
+    const invalid = {
+      ...DEFAULT_SETTINGS,
+      cleanup: { ...DEFAULT_SETTINGS.cleanup, retentionDays: 0 },
+    };
+    expect(appSettingsSchema.safeParse(invalid).success).toBe(false);
+  });
+
   it('accepts the default criteria shape', () => {
     expect(criteriaDataSchema.parse(EMPTY_CRITERIA)).toEqual(EMPTY_CRITERIA);
   });

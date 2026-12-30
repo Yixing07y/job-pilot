@@ -58,3 +58,8 @@ export function formatJobSource(input: JobSourceFields): string {
   }
   return '—';
 }
+
+export function resolveJobUrl(jobId: string, url?: string | null): string {
+  if (url?.trim()) return url.trim();
+  return `https://www.zhipin.com/job_detail/${encodeURIComponent(jobId)}.html`;
+}

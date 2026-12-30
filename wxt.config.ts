@@ -6,7 +6,7 @@ export default defineConfig({
   manifest: {
     name: 'JobPilot 求职助手',
     description: '本地优先的 AI BOSS 直聘岗位筛选与受控投递助手',
-    permissions: ['storage'],
+    permissions: ['storage', 'alarms'],
     host_permissions: [
       'https://www.zhipin.com/*',
       'https://*.zhipin.com/*',

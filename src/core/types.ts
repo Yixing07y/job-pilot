@@ -43,10 +43,34 @@ export interface DedupeSettings {
   companyTitleWindowDays: number;
 }
 
+export interface CleanupSettings {
+  autoCleanupEnabled: boolean;
+  retentionDays: number;
+  intervalDays: number;
+}
+
+export interface CleanupResult {
+  removedRuns: number;
+  removedRunItems: number;
+  removedLogs: number;
+  removedAttempts: number;
+  removedQueueItems: number;
+  removedManualFollowups: number;
+  removedEvaluations: number;
+  removedJobs: number;
+  removedFilteredJobs: number;
+}
+
+export interface AppliedJobRecord {
+  jobId: string;
+  appliedAt: number;
+}
+
 export interface AppSettings {
   ai: AiConfig;
   safety: SafetySettings;
   dedupe: DedupeSettings;
+  cleanup: CleanupSettings;
 }
 
 export interface DirectionConfig {
@@ -354,6 +378,7 @@ export interface RunItem {
   outcome: 'rejected' | 'queued' | 'manual_followup' | 'applied' | 'unknown' | 'failed' | 'error';
   reason: string;
   createdAt: number;
+  url?: string;
   source?: JobSource;
   sourceKeyword?: string;
   sourceCondition?: string;

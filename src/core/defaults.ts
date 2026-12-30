@@ -34,6 +34,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dedupe: {
     companyTitleWindowDays: 90,
   },
+  cleanup: {
+    autoCleanupEnabled: true,
+    retentionDays: 7,
+    intervalDays: 7,
+  },
 };
 
 export const EMPTY_CRITERIA: CriteriaData = {

@@ -1,5 +1,11 @@
 import { browser } from 'wxt/browser';
-import type { RunMode, RunSource, SafetySettings, DedupeSettings } from '@/core/types';
+import type {
+  CleanupSettings,
+  DedupeSettings,
+  RunMode,
+  RunSource,
+  SafetySettings,
+} from '@/core/types';
 import {
   BACKGROUND_CHANNEL,
   type BackgroundDataMap,
@@ -40,6 +46,7 @@ export const backgroundApi = {
     ai: { baseUrl: string; model: string; timeoutMs: number; apiKey?: string };
     safety: SafetySettings;
     dedupe: DedupeSettings;
+    cleanup: CleanupSettings;
   }) {
     return call<BackgroundDataMap['SAVE_SETTINGS']>({ type: 'SAVE_SETTINGS', settings });
   },

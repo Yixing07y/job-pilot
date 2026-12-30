@@ -91,6 +91,7 @@ class DeliverySessionImpl implements DeliverySession {
       jobId: string;
       title: string;
       company: string;
+      url?: string;
       source?: RunItem['source'];
       sourceKeyword?: string;
       sourceCondition?: string;
@@ -105,6 +106,7 @@ class DeliverySessionImpl implements DeliverySession {
       jobId: job.jobId,
       title: job.title,
       company: job.company,
+      ...(job.url ? { url: job.url } : {}),
       ...(job.source ? { source: job.source } : {}),
       ...(job.sourceKeyword ? { sourceKeyword: job.sourceKeyword } : {}),
       ...(job.sourceCondition ? { sourceCondition: job.sourceCondition } : {}),

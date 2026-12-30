@@ -1,10 +1,26 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { openDB } from 'idb';
 import { DEFAULT_PROFILE_ID } from '@/core/constants';
-import { EMPTY_ABILITY_PROFILE, EMPTY_CRITERIA, createEmptyCounters } from '@/core/defaults';
+import {
+  DEFAULT_SETTINGS,
+  EMPTY_ABILITY_PROFILE,
+  EMPTY_CRITERIA,
+  createEmptyCounters,
+} from '@/core/defaults';
 import { deleteAppDb, openAppDb } from '@/storage/db';
 import { Repositories } from '@/storage/repositories';
-import type { EvaluationRecord, JobDetail, JobRecord, RunRecord } from '@/core/types';
+import type {
+  ActivityLog,
+  ApplicationAttempt,
+  ContactedHr,
+  EvaluationRecord,
+  FilteredJobRecord,
+  JobDetail,
+  JobRecord,
+  ManualFollowup,
+  QueueItem,
+  RunRecord,
+} from '@/core/types';
 
 const dbNames: string[] = [];
 const openDbs: Array<{ close(): void }> = [];
@@ -369,6 +385,196 @@ describe('Repositories', () => {
       'new',
       'old',
     ]);
+  });
+
+  it('cleans old history data while preserving active queue and dedupe records', async () => {
+    const { db, repos } = await setup();
+    const day = 24 * 60 * 60 * 1000;
+    const old = now - 8 * day;
+    const recent = now - day;
+    const cutoff = now - 7 * day;
+    const run = (id: string, startedAt: number): RunRecord => ({
+      id,
+      profileId: DEFAULT_PROFILE_ID,
+      mode: 'screen',
+      source: 'search',
+      status: 'completed',
+      phase: 'done',
+      startedAt,
+      endedAt: startedAt + 1000,
+      error: null,
+      snapshot: {
+        abilityVersion: 1,
+        criteriaVersion: 1,
+        scoreThreshold: 80,
+        minConfidence: 'high',
+        safety: DEFAULT_SETTINGS.safety,
+        dedupe: DEFAULT_SETTINGS.dedupe,
+        ai: { baseUrl: '', model: '' },
+      },
+      checkpoint: null,
+      counters: createEmptyCounters(),
+    });
+    await repos.saveRun(run('run-old', old));
+    await repos.saveRun(run('run-recent', recent));
+    await repos.saveRunItem({
+      id: 'run-old:job-old',
+      runId: 'run-old',
+      jobId: 'job-old',
+      title: '旧岗位',
+      company: '甲公司',
+      stage: 'coarse',
+      outcome: 'rejected',
+      reason: '旧',
+      createdAt: old,
+    });
+    await repos.saveRunItem({
+      id: 'run-recent:job-recent',
+      runId: 'run-recent',
+      jobId: 'job-recent',
+      title: '新岗位',
+      company: '甲公司',
+      stage: 'queue',
+      outcome: 'queued',
+      reason: '新',
+      createdAt: recent,
+    });
+    const log = (id: string, createdAt: number): ActivityLog => ({
+      id,
+      createdAt,
+      level: 'info',
+      category: 'run',
+      message: id,
+    });
+    await db.put('activity_logs', log('log-old', old));
+    await db.put('activity_logs', log('log-recent', recent));
+    const filtered = (jobId: string, filteredAt: number): FilteredJobRecord => ({
+      id: `${DEFAULT_PROFILE_ID}:${jobId}`,
+      profileId: DEFAULT_PROFILE_ID,
+      jobId,
+      criteriaVersion: 1,
+      reason: '旧过滤',
+      filteredAt,
+    });
+    await db.put('filtered_jobs', filtered('filtered-old', old));
+    await db.put('filtered_jobs', filtered('filtered-recent', recent));
+    const attempt = (id: string, jobId: string, startedAt: number): ApplicationAttempt => ({
+      id,
+      jobId,
+      queueItemId: `queue-${jobId}`,
+      runId: 'run-old',
+      startedAt,
+      finishedAt: startedAt + 10,
+      result: 'applied',
+      evidence: 'ok',
+      errorCode: null,
+      durationMs: 10,
+      companyTitleKey: `甲公司::${jobId}`,
+    });
+    await repos.saveAttempt(attempt('attempt-old', 'applied-old', old));
+    await repos.saveAttempt(attempt('attempt-recent', 'applied-recent', recent));
+    const queueItem = (id: string, jobId: string, status: QueueItem['status'], updatedAt: number): QueueItem => ({
+      id,
+      jobId,
+      profileId: DEFAULT_PROFILE_ID,
+      fromRunId: 'run-old',
+      evaluationId: 'eval-pending',
+      status,
+      order: 1,
+      createdAt: updatedAt,
+      updatedAt,
+    });
+    await db.put('queue_items', queueItem('queue-applied-old', 'queue-applied-old-job', 'applied', old));
+    await db.put('queue_items', queueItem('queue-pending-old', 'queue-pending-job', 'pending', old));
+    const manual = (id: string, status: ManualFollowup['status'], updatedAt: number): ManualFollowup => ({
+      id,
+      jobId: id,
+      profileId: DEFAULT_PROFILE_ID,
+      evaluationId: 'eval-manual',
+      reason: '手动',
+      status,
+      createdAt: updatedAt,
+      updatedAt,
+    });
+    await db.put('manual_followups', manual('manual-done-old', 'done', old));
+    await db.put('manual_followups', manual('manual-open-old', 'open', old));
+    const evaluation = (id: string, jobId: string, createdAt: number): EvaluationRecord => ({
+      id,
+      jobId,
+      profileId: DEFAULT_PROFILE_ID,
+      abilityVersion: 1,
+      criteriaVersion: 1,
+      promptVersion: '2026-12-28.v3',
+      jdHash: `hash-${jobId}`,
+      cacheKey: `cache-${id}`,
+      hardGate: { passed: true, failures: [] },
+      ai: null,
+      decision: { outcome: 'reject', queueTarget: 'none', reasons: ['旧'] },
+      error: null,
+      createdAt,
+    });
+    await db.put('evaluations', evaluation('eval-old-unused', 'job-eval-old', old));
+    await db.put('evaluations', evaluation('eval-pending', 'queue-pending-job', old));
+    await db.put('evaluations', evaluation('eval-recent', 'job-eval-recent', recent));
+    const oldJob = detail('job-meta-old');
+    await db.put('jobs', { ...oldJob, discoveredAt: old });
+    const pendingJob = detail('queue-pending-job');
+    await db.put('jobs', { ...pendingJob, discoveredAt: old });
+    const recentJob = detail('job-meta-recent');
+    await db.put('jobs', { ...recentJob, discoveredAt: recent });
+    const contact: ContactedHr = {
+      hrKey: 'hr:keep',
+      company: '甲公司',
+      jobId: 'applied-old',
+      companyTitleKey: '甲公司::旧岗位',
+      source: 'plugin',
+      contactedAt: old,
+    };
+    await db.put('contacted_hrs', contact);
+
+    const removed = await repos.cleanupOldData(cutoff);
+
+    expect(removed).toMatchObject({
+      removedRuns: 1,
+      removedRunItems: 1,
+      removedLogs: 1,
+      removedAttempts: 1,
+      removedQueueItems: 1,
+      removedManualFollowups: 1,
+      removedEvaluations: 1,
+      removedJobs: 1,
+      removedFilteredJobs: 1,
+    });
+    expect(await db.get('runs', 'run-old')).toBeUndefined();
+    expect(await db.get('runs', 'run-recent')).toBeDefined();
+    expect(await db.get('run_items', 'run-old:job-old')).toBeUndefined();
+    expect(await db.get('run_items', 'run-recent:job-recent')).toBeDefined();
+    expect(await db.get('activity_logs', 'log-old')).toBeUndefined();
+    expect(await db.get('activity_logs', 'log-recent')).toBeDefined();
+    expect(await db.get('filtered_jobs', `${DEFAULT_PROFILE_ID}:filtered-old`)).toBeUndefined();
+    expect(await db.get('filtered_jobs', `${DEFAULT_PROFILE_ID}:filtered-recent`)).toBeDefined();
+    expect(await db.get('application_attempts', 'attempt-old')).toBeUndefined();
+    expect(await db.get('application_attempts', 'attempt-recent')).toBeDefined();
+    expect(await db.get('applied_jobs', 'applied-old')).toBeDefined();
+    expect(await db.get('queue_items', 'queue-applied-old')).toBeUndefined();
+    expect(await db.get('queue_items', 'queue-pending-old')).toBeDefined();
+    expect(await db.get('manual_followups', 'manual-done-old')).toBeUndefined();
+    expect(await db.get('manual_followups', 'manual-open-old')).toBeDefined();
+    expect(await db.get('evaluations', 'eval-old-unused')).toBeUndefined();
+    expect(await db.get('evaluations', 'eval-pending')).toBeDefined();
+    expect(await db.get('evaluations', 'eval-recent')).toBeDefined();
+    expect(await db.get('jobs', 'job-meta-old')).toBeUndefined();
+    expect(await db.get('jobs', 'queue-pending-job')).toBeDefined();
+    expect(await db.get('jobs', 'job-meta-recent')).toBeDefined();
+    expect(await db.get('contacted_hrs', 'hr:keep')).toBeDefined();
+    const dedupe = await repos.buildDedupeContext({
+      profileId: DEFAULT_PROFILE_ID,
+      companyTitleWindowDays: 90,
+      abilityVersion: 1,
+      criteriaVersion: 1,
+      promptVersion: '2026-12-28.v3',
+    });
+    expect(dedupe.appliedJobIds.has('applied-old')).toBe(true);
   });
 
   it('stores activity logs newest first, caps history and clears them', async () => {

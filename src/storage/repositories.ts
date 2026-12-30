@@ -10,6 +10,7 @@ import type {
   AbilityProfileData,
   AbilityProfileRecord,
   ApplicationAttempt,
+  CleanupResult,
   ContactedHr,
   CriteriaData,
   CriteriaRecord,
@@ -284,6 +285,7 @@ export class Repositories {
         durationMs: Math.max(0, now - item.updatedAt),
         companyTitleKey: job ? companyTitleKeyFor(job.company, job.title) : '',
       });
+      await this.db.put('applied_jobs', { jobId: item.jobId, appliedAt: now });
       count += 1;
     }
     return count;
@@ -299,10 +301,12 @@ export class Repositories {
     const timestamp = this.now();
     if (resolution === 'applied') {
       await this.db.put('queue_items', { ...item, status: 'applied', updatedAt: timestamp });
+      await this.db.put('applied_jobs', { jobId: item.jobId, appliedAt: timestamp });
       return;
     }
 
     await this.db.put('queue_items', { ...item, status: 'failed', updatedAt: timestamp });
+    await this.db.delete('applied_jobs', item.jobId);
     const attempts = await this.db.getAll('application_attempts');
     for (const attempt of attempts.filter(
       (candidate) => candidate.queueItemId === queueItemId && candidate.result === 'unknown',
@@ -370,6 +374,12 @@ export class Repositories {
 
   async saveAttempt(attempt: ApplicationAttempt): Promise<void> {
     await this.db.put('application_attempts', attempt);
+    if (attempt.result === 'applied' || attempt.result === 'unknown') {
+      await this.db.put('applied_jobs', {
+        jobId: attempt.jobId,
+        appliedAt: attempt.finishedAt ?? attempt.startedAt,
+      });
+    }
   }
 
   async listAttempts(): Promise<ApplicationAttempt[]> {
@@ -389,19 +399,24 @@ export class Repositories {
     criteriaVersion: number;
     promptVersion: string;
   }): Promise<DedupeContext> {
-    const [attempts, queue, manual, contacts, evaluations, filteredJobs] = await Promise.all([
+    const [attempts, queue, manual, contacts, evaluations, filteredJobs, appliedJobs] =
+      await Promise.all([
       this.db.getAll('application_attempts'),
       this.db.getAll('queue_items'),
       this.db.getAll('manual_followups'),
       this.db.getAll('contacted_hrs'),
       this.db.getAll('evaluations'),
       this.db.getAll('filtered_jobs'),
+      this.db.getAll('applied_jobs'),
     ]);
 
     const appliedJobIds = new Set(
-      attempts
-        .filter((attempt) => attempt.result === 'applied' || attempt.result === 'unknown')
-        .map((attempt) => attempt.jobId),
+      [
+        ...attempts
+          .filter((attempt) => attempt.result === 'applied' || attempt.result === 'unknown')
+          .map((attempt) => attempt.jobId),
+        ...appliedJobs.map((record) => record.jobId),
+      ],
     );
     const activeJobIds = new Set([...queue.map((item) => item.jobId), ...manual.map((item) => item.jobId)]);
     const now = this.now();
@@ -469,6 +484,114 @@ export class Repositories {
   async listRunItems(runId: string): Promise<RunItem[]> {
     const rows = await this.db.getAllFromIndex('run_items', 'by-run', runId);
     return rows.sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  async cleanupOldData(cutoff: number): Promise<CleanupResult> {
+    const removed: CleanupResult = {
+      removedRuns: 0,
+      removedRunItems: 0,
+      removedLogs: 0,
+      removedAttempts: 0,
+      removedQueueItems: 0,
+      removedManualFollowups: 0,
+      removedEvaluations: 0,
+      removedJobs: 0,
+      removedFilteredJobs: 0,
+    };
+    const [runs, runItems, logs, attempts, queue, manual, evaluations, jobs, filteredJobs] =
+      await Promise.all([
+        this.db.getAll('runs'),
+        this.db.getAll('run_items'),
+        this.db.getAll('activity_logs'),
+        this.db.getAll('application_attempts'),
+        this.db.getAll('queue_items'),
+        this.db.getAll('manual_followups'),
+        this.db.getAll('evaluations'),
+        this.db.getAll('jobs'),
+        this.db.getAll('filtered_jobs'),
+      ]);
+
+    for (const run of runs) {
+      if (run.startedAt < cutoff) {
+        await this.db.delete('runs', run.id);
+        removed.removedRuns += 1;
+      }
+    }
+    for (const item of runItems) {
+      if (item.createdAt < cutoff) {
+        await this.db.delete('run_items', item.id);
+        removed.removedRunItems += 1;
+      }
+    }
+    for (const log of logs) {
+      if (log.createdAt < cutoff) {
+        await this.db.delete('activity_logs', log.id);
+        removed.removedLogs += 1;
+      }
+    }
+    for (const filtered of filteredJobs) {
+      if (filtered.filteredAt < cutoff) {
+        await this.db.delete('filtered_jobs', filtered.id);
+        removed.removedFilteredJobs += 1;
+      }
+    }
+
+    const keptQueue = queue.filter(
+      (item) =>
+        item.status === 'pending' ||
+        item.status === 'delivering' ||
+        item.updatedAt >= cutoff,
+    );
+    for (const item of queue) {
+      if (!keptQueue.includes(item)) {
+        await this.db.delete('queue_items', item.id);
+        removed.removedQueueItems += 1;
+      }
+    }
+    const keptManual = manual.filter((item) => item.status === 'open' || item.updatedAt >= cutoff);
+    for (const item of manual) {
+      if (!keptManual.includes(item)) {
+        await this.db.delete('manual_followups', item.id);
+        removed.removedManualFollowups += 1;
+      }
+    }
+    const keptAttempts = attempts.filter((attempt) => attempt.startedAt >= cutoff);
+    for (const attempt of attempts) {
+      if (attempt.startedAt < cutoff) {
+        await this.db.delete('application_attempts', attempt.id);
+        removed.removedAttempts += 1;
+      }
+    }
+    const referencedEvaluationIds = new Set([
+      ...keptQueue.map((item) => item.evaluationId),
+      ...keptManual.map((item) => item.evaluationId),
+    ]);
+    const keptEvaluations = evaluations.filter(
+      (evaluation) =>
+        evaluation.createdAt >= cutoff || referencedEvaluationIds.has(evaluation.id),
+    );
+    for (const evaluation of evaluations) {
+      if (!keptEvaluations.includes(evaluation)) {
+        await this.db.delete('evaluations', evaluation.id);
+        removed.removedEvaluations += 1;
+      }
+    }
+    const referencedJobIds = new Set([
+      ...keptQueue.map((item) => item.jobId),
+      ...keptManual.map((item) => item.jobId),
+      ...keptAttempts.map((attempt) => attempt.jobId),
+      ...keptEvaluations.map((evaluation) => evaluation.jobId),
+    ]);
+    const keptJobs = jobs.filter(
+      (job) => job.discoveredAt >= cutoff || referencedJobIds.has(job.jobId),
+    );
+    for (const job of jobs) {
+      if (!keptJobs.includes(job)) {
+        await this.db.delete('jobs', job.jobId);
+        removed.removedJobs += 1;
+      }
+    }
+    return removed;
   }
 
   async clearAll(): Promise<void> {

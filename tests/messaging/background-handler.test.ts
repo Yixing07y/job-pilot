@@ -105,6 +105,7 @@ describe('createBackgroundHandler', () => {
         ai: { baseUrl: 'https://api2.example.com/v1', model: 'new-model', timeoutMs: 30000 },
         safety: DEFAULT_SETTINGS.safety,
         dedupe: DEFAULT_SETTINGS.dedupe,
+        cleanup: DEFAULT_SETTINGS.cleanup,
       },
     });
     expect(saved).toMatchObject({ ok: true, data: { ai: { model: 'new-model', hasApiKey: true } } });

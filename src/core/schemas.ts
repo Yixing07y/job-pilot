@@ -39,10 +39,17 @@ export const dedupeSettingsSchema = z.object({
   companyTitleWindowDays: z.number().int().min(0),
 });
 
+export const cleanupSettingsSchema = z.object({
+  autoCleanupEnabled: z.boolean(),
+  retentionDays: z.number().int().positive(),
+  intervalDays: z.number().int().positive(),
+});
+
 export const appSettingsSchema = z.object({
   ai: aiConfigSchema,
   safety: safetySettingsSchema,
   dedupe: dedupeSettingsSchema,
+  cleanup: cleanupSettingsSchema.default(DEFAULT_SETTINGS.cleanup),
 });
 
 export const directionConfigSchema = z.object({

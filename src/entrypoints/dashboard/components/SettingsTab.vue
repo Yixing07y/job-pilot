@@ -239,6 +239,34 @@ onMounted(() => {
         </button>
       </div>
       <pre v-if="diagnostics" class="pre mt-12">{{ diagnostics }}</pre>
+      <div class="divider"></div>
+      <h3 class="section-title">自动清理</h3>
+      <div class="field">
+        <label class="chip">
+          <input v-model="form.autoCleanupEnabled" type="checkbox" />
+          自动清理历史数据（默认开启）
+        </label>
+      </div>
+      <div class="grid-2">
+        <label class="field">
+          保留天数
+          <input v-model="form.cleanupRetentionDays" :disabled="!form.autoCleanupEnabled" />
+        </label>
+        <label class="field">
+          清理间隔（天）
+          <input v-model="form.cleanupIntervalDays" :disabled="!form.autoCleanupEnabled" />
+        </label>
+      </div>
+      <p class="muted">
+        每 {{ form.cleanupIntervalDays || '7' }} 天自动清理
+        {{ form.cleanupRetentionDays || '7' }} 天前的运行历史、日志、投递记录、队列历史和岗位缓存；
+        已投递/已触达 HR 的去重记录会保留。
+      </p>
+      <div class="actions">
+        <button class="btn btn-primary" :disabled="!loaded || busy" @click="save">
+          {{ busy ? '保存中…' : '保存自动清理设置' }}
+        </button>
+      </div>
     </section>
   </div>
 </template>

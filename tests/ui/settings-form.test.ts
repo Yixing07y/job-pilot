@@ -26,6 +26,7 @@ const view: SettingsView = {
     sourceBatchSize: 5,
   },
   dedupe: { companyTitleWindowDays: 90 },
+  cleanup: { autoCleanupEnabled: true, retentionDays: 7, intervalDays: 7 },
 };
 
 describe('settings form', () => {
@@ -34,6 +35,9 @@ describe('settings form', () => {
     expect(form.minIntervalSec).toBe('12');
     expect(form.batchRestMaxSec).toBe('300');
     expect(form.sourceBatchSize).toBe('5');
+    expect(form.autoCleanupEnabled).toBe(true);
+    expect(form.cleanupRetentionDays).toBe('7');
+    expect(form.cleanupIntervalDays).toBe('7');
     const payload = formToSavePayload(form);
     expect(payload.ai).toEqual({
       baseUrl: 'https://api.example.com/v1',
@@ -42,6 +46,7 @@ describe('settings form', () => {
     });
     expect(payload.safety).toEqual(view.safety);
     expect(payload.dedupe).toEqual(view.dedupe);
+    expect(payload.cleanup).toEqual(view.cleanup);
   });
 
   it('includes a new API key only when entered', () => {
@@ -61,5 +66,11 @@ describe('settings form', () => {
     ).toThrow('批次最大休息');
     expect(() => formToSavePayload({ ...form, dailyCap: '151' })).toThrow('每日上限');
     expect(() => formToSavePayload({ ...form, sourceBatchSize: '0' })).toThrow('两源交替批量');
+    expect(() => formToSavePayload({ ...form, cleanupRetentionDays: '0' })).toThrow(
+      '自动清理保留天数',
+    );
+    expect(() => formToSavePayload({ ...form, cleanupIntervalDays: '0' })).toThrow(
+      '自动清理间隔',
+    );
   });
 });

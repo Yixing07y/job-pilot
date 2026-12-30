@@ -44,6 +44,7 @@ function toSettingsView(settings: AppSettings): SettingsView {
     },
     safety: settings.safety,
     dedupe: settings.dedupe,
+    cleanup: settings.cleanup,
   };
 }
 
@@ -80,6 +81,7 @@ export function createBackgroundHandler(deps: BackgroundHandlerDeps) {
           },
           safety: request.settings.safety,
           dedupe: request.settings.dedupe,
+          cleanup: request.settings.cleanup ?? current.cleanup,
         };
         return toSettingsView(await saveSettings(deps.settingsStore, next));
       }

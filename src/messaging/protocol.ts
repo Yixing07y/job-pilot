@@ -1,5 +1,6 @@
 import type {
   AdapterSelfCheck,
+  CleanupSettings,
   DedupeSettings,
   GreetOutcome,
   JobCard,
@@ -66,6 +67,7 @@ export interface SettingsView {
   ai: AiSettingsView;
   safety: SafetySettings;
   dedupe: DedupeSettings;
+  cleanup: CleanupSettings;
 }
 
 export interface RunStatusView {
@@ -88,6 +90,7 @@ export type BackgroundRequest =
         ai: { baseUrl: string; model: string; timeoutMs: number; apiKey?: string };
         safety: SafetySettings;
         dedupe: DedupeSettings;
+        cleanup: CleanupSettings;
       };
     }
   | { type: 'REEVALUATE_JOB'; jobId: string }

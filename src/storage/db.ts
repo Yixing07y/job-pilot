@@ -2,6 +2,7 @@ import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type {
   ActivityLog,
   AbilityProfileRecord,
+  AppliedJobRecord,
   ApplicationAttempt,
   ContactedHr,
   CriteriaRecord,
@@ -31,6 +32,7 @@ export const APP_STORE_NAMES = [
   'run_items',
   'activity_logs',
   'filtered_jobs',
+  'applied_jobs',
 ] as const;
 
 export interface AppDB extends DBSchema {
@@ -80,10 +82,11 @@ export interface AppDB extends DBSchema {
     value: FilteredJobRecord;
     indexes: { 'by-profile': string };
   };
+  applied_jobs: { key: string; value: AppliedJobRecord };
 }
 
 export async function openAppDb(name = 'job-pilot'): Promise<IDBPDatabase<AppDB>> {
-  return openDB<AppDB>(name, 3, {
+  return openDB<AppDB>(name, 4, {
     upgrade(db, oldVersion) {
       if (oldVersion < 1) {
         db.createObjectStore('profiles', { keyPath: 'id' });
@@ -126,6 +129,9 @@ export async function openAppDb(name = 'job-pilot'): Promise<IDBPDatabase<AppDB>
       if (oldVersion < 3) {
         const filtered = db.createObjectStore('filtered_jobs', { keyPath: 'id' });
         filtered.createIndex('by-profile', 'profileId');
+      }
+      if (oldVersion < 4) {
+        db.createObjectStore('applied_jobs', { keyPath: 'jobId' });
       }
     },
   });

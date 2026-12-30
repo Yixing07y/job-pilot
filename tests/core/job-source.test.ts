@@ -3,6 +3,7 @@ import {
   formatJobSource,
   formatSearchCondition,
   recommendSourceMeta,
+  resolveJobUrl,
   searchSourceMeta,
 } from '@/core/job-source';
 
@@ -60,5 +61,12 @@ describe('job source metadata', () => {
     expect(formatJobSource({ source: 'search', sourceKeyword: 'Java' })).toBe('搜索 · Java');
     expect(formatJobSource({ source: 'search' })).toBe('搜索');
     expect(formatJobSource({})).toBe('—');
+  });
+
+  it('resolves job URLs with a BOSS fallback from the job id', () => {
+    expect(resolveJobUrl('job-1')).toBe('https://www.zhipin.com/job_detail/job-1.html');
+    expect(resolveJobUrl('job-1', 'https://www.zhipin.com/job_detail/custom.html')).toBe(
+      'https://www.zhipin.com/job_detail/custom.html',
+    );
   });
 });

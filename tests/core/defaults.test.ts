@@ -13,6 +13,11 @@ describe('defaults', () => {
     expect(DEFAULT_SETTINGS.safety.candidateCapPerRun).toBe(100);
     expect(DEFAULT_SETTINGS.safety.sourceBatchSize).toBe(5);
     expect(DEFAULT_SETTINGS.dedupe.companyTitleWindowDays).toBe(90);
+    expect(DEFAULT_SETTINGS.cleanup).toEqual({
+      autoCleanupEnabled: true,
+      retentionDays: 7,
+      intervalDays: 7,
+    });
   });
 
   it('uses precision-oriented criteria defaults', () => {

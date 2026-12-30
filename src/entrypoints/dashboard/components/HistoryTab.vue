@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import type { ApplicationAttempt, JobRecord, RunItem, RunRecord } from '@/core/types';
-import { formatJobSource } from '@/core/job-source';
+import { formatJobSource, resolveJobUrl } from '@/core/job-source';
 import {
   QUEUE_STATUS_LABELS,
   RUN_MODE_LABELS,
@@ -90,6 +90,18 @@ function attemptSource(attempt: ApplicationAttempt): string {
     sourceKeyword: attempt.sourceKeyword ?? job?.sourceKeyword,
     sourceCondition: attempt.sourceCondition ?? job?.sourceCondition,
   });
+}
+
+function openJob(jobId: string, url?: string | null): void {
+  window.open(resolveJobUrl(jobId, url), '_blank');
+}
+
+function openRunItem(item: RunItem): void {
+  openJob(item.jobId, item.url);
+}
+
+function openAttempt(attempt: ApplicationAttempt): void {
+  openJob(attempt.jobId, jobs.value[attempt.jobId]?.url);
 }
 
 async function loadItems(): Promise<void> {
@@ -266,6 +278,7 @@ onMounted(() => {
                   <th>阶段</th>
                   <th>结果</th>
                   <th>原因</th>
+                  <th>操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -283,6 +296,9 @@ onMounted(() => {
                     </span>
                   </td>
                   <td>{{ item.reason }}</td>
+                  <td>
+                    <button class="btn btn-small" @click="openRunItem(item)">打开岗位</button>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -309,6 +325,7 @@ onMounted(() => {
               <th>结果</th>
               <th>证据 / 原因</th>
               <th>耗时</th>
+              <th>操作</th>
             </tr>
           </thead>
           <tbody>
@@ -329,6 +346,9 @@ onMounted(() => {
                 <div v-if="attempt.errorCode" class="muted">{{ attempt.errorCode }}</div>
               </td>
               <td style="white-space: nowrap">{{ formatMs(attempt.durationMs) }}</td>
+              <td>
+                <button class="btn btn-small" @click="openAttempt(attempt)">打开岗位</button>
+              </td>
             </tr>
           </tbody>
         </table>

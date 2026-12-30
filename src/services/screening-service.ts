@@ -106,6 +106,7 @@ export class ScreeningService {
         jobId: card.jobId,
         title: card.title,
         company: card.company,
+        url: card.url,
         ...(card.source ? { source: card.source } : {}),
         ...(card.sourceKeyword ? { sourceKeyword: card.sourceKeyword } : {}),
         ...(card.sourceCondition ? { sourceCondition: card.sourceCondition } : {}),

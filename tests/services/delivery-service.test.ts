@@ -263,6 +263,7 @@ describe('DeliveryService', () => {
         source: 'search',
         sourceKeyword: 'Java开发',
         sourceCondition: '杭州 · 全职',
+        url: `https://www.zhipin.com/job_detail/job-source.html`,
       },
     ]);
   });
